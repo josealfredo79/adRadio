@@ -13,6 +13,8 @@ import { cn, formatPesos } from '@/lib/utils'
 import SEO from '@/components/SEO'
 import { CampaignBuilderChat, type BuilderStep } from '@/pages/campaigns/components/CampaignBuilderChat'
 import { EDIT_PROMO_PROMPT, PROMO_TOOL, useCopilot, type CopilotAction, type PendingConfirmation, type CopilotFormTool } from '@/contexts/CopilotContext'
+import ShareCard from '@/components/ShareCard'
+import type { SetupShare } from '@/components/SetupGuide'
 
 // Opciones reales para los selects de las mini-app cards — mismos endpoints
 // que ya usan ContactsPage/CampaignsPage, no algo nuevo.
@@ -268,6 +270,10 @@ function ActionsBlock({ actions }: { actions: CopilotAction[] }) {
   return (
     <div className="mt-2 space-y-2">
       {actions.map((action, i) => {
+        const share = action.tool === 'get_share_links' ? (action.data as SetupShare | undefined) : undefined
+        if (share?.has_page) {
+          return <ShareCard key={i} share={share} text="#e5e7eb" card="#111827" accent="#25D366" />
+        }
         const hasError = !!(action.data && typeof action.data === 'object' && 'error' in (action.data as Record<string, unknown>))
         const route = !hasError ? TOOL_ROUTES[action.tool] : undefined
         return (

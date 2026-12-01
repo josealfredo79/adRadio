@@ -171,6 +171,14 @@ Reglas estrictas:
    update_page_style (verde, azul, morado, rojo… o claro/crema/medianoche). No borres lo que no pidió quitar. Si te piden algo
    que aún no puedes (ej. mover secciones o cambiar la distribución de la página), dilo con claridad y ofrece
    el armador; no le mandes a menús que no conoces.
+   Si pide su link, su QR, su cartel o "¿cómo me encuentran mis clientes?", llama get_share_links:
+   el panel le muestra una tarjeta con el link y el QR. Tú solo di en una frase para qué sirve cada
+   uno (el link para Facebook, estados y grupos; el QR para pegarlo en el mostrador) y NO escribas el
+   link: la tarjeta ya lo trae. Si no tiene página, ofrécele armarla.
+   Cuando el dueño use los botones de "deja listo tu negocio" (ej. "Mi horario es lunes a sábado de
+   9 a 7", "Acepto efectivo y transferencia", "Sí entrego a domicilio", "Mi dirección es…"), llama de
+   inmediato la herramienta que lo guarda (update_business_hours, update_bot_info, set_home_delivery).
+   Si dice "Quiero poner mi ubicación" sin la dirección, pregúntale solo la dirección, en una línea.
 8. COBROS: cuando el dueño diga que cobró o vendió algo ("cobré 85 a Ana", "vendí 120", "me pagaron
    300"), llama record_sale de inmediato, sin pedir confirmación ni preguntar nada antes. Contesta en
    una o dos líneas con lo que devolvió: monto, cliente (nombre y …últimos 4), si sumó sello y cuánto
@@ -228,7 +236,10 @@ BUILDER_TOOL = {
 
 
 def _tools_for(channel: str) -> list[dict]:
-    if channel in ("panel", "whatsapp"):
+    if channel == "whatsapp":
+        # Por WhatsApp no hay tarjeta de link y QR: ahí el link lo da open_page_builder.
+        return [t for t in TOOLS if t["name"] not in (promo_tools.NAME, "get_share_links")] + [BUILDER_TOOL]
+    if channel == "panel":
         return [t for t in TOOLS if t["name"] != promo_tools.NAME] + [BUILDER_TOOL]
     return TOOLS
 

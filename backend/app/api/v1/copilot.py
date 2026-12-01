@@ -83,6 +83,17 @@ class ToolPreviewRequest(BaseModel):
     args: dict = {}
 
 
+@router.get("/setup-checklist")
+async def setup_checklist(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Las 5 cosas para que el bot venda (spec 2026-11-30-copiloto-deja-listo)."""
+    from app.services.setup_checklist import checklist, share_links
+
+    return {**await checklist(db, current_user), "share": share_links(current_user)}
+
+
 @router.post("/chat", response_model=CopilotResponse)
 @limiter.limit("20/minute")
 async def chat(

@@ -166,7 +166,8 @@ describe('OwnerAssistant (bot flotante del panel)', () => {
     fireEvent.click(screen.getByText('Cancelar'))
     await screen.findByText('Cancelado, no cambié nada.')
     expect(post).toHaveBeenCalledWith('/copilot/confirm', { confirmation_id: 'tok-1', approve: false })
-    expect(get).not.toHaveBeenCalled()
+    // Nada se guardó: no se vuelve a pedir el perfil (la lista de "deja listo" sí se lee al abrir).
+    expect(get).not.toHaveBeenCalledWith('/me')
   })
 
   it('a new promo shows the full preview with "Sí, mándala" / "Cambiar"; "Cambiar" sends nothing and asks what to change', async () => {

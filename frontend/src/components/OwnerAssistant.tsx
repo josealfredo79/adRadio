@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCheck, Mic, Send, Square, Volume2, VolumeX, X } from 'lucide-react'
 import api, { getApiError } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
@@ -10,6 +10,8 @@ import BubbleTail from '@/components/BubbleTail'
 import { chatPalette, wallpaperPattern } from '@/lib/chatLook'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
 import { useSpeaker } from '@/lib/useSpeaker'
+import SetupGuide, { type SetupChecklist, type SetupShare } from '@/components/SetupGuide'
+import ShareCard from '@/components/ShareCard'
 
 // three.js solo se baja cuando el dueño usa la voz.
 const Mascot3D = lazy(() => import('@/components/Mascot3D'))
@@ -24,6 +26,11 @@ const BG = '#0b0d16'
 const BORDER = 'rgba(255,255,255,0.09)'
 const HIDDEN_ON = ['/app/copilot']
 const MAX_SECONDS = 120
+// "Deja listo tu negocio": si falta algo, el Copiloto se abre solo una vez al
+// día; si el dueño lo cierra, ese día ya no (spec 2026-11-30-copiloto-deja-listo).
+const GUIDE_CLOSED_KEY = 'iaradio_setup_guide_closed'
+const today = () => new Date().toLocaleDateString('sv-SE')
+const READY_TEXT = '🎉 ¡Tu negocio está listo! Compártelo para que tus clientes te escriban:'
 
 const QUICK_ASKS = [
   { icon: '✨', label: '¿Mi bot ya está listo?', text: '¿Mi bot ya está listo? ¿Qué le falta?' },
@@ -63,6 +70,52 @@ export default function OwnerAssistant() {
   const micAvailable = canRecordVoice()
   // Al usar el micrófono sale la mascota 3D grande (como en el chat de voz) hasta cerrar.
   const [voiceMode, setVoiceMode] = useState(false)
+
+  const isOwner = user?.role === 'advertiser'
+  const { data: setupData } = useQuery<SetupChecklist>({
+    queryKey: ['setup-checklist'],
+    queryFn: () => api.get('/copilot/setup-checklist').then((r) => r.data),
+    enabled: isOwner,
+    staleTime: 30000,
+  })
+  // Solo una lista completa (si el servidor contesta otra cosa, no hay guía).
+  const setup = Array.isArray(setupData?.steps) ? setupData : undefined
+  const autoOpened = useRef(false)
+  useEffect(() => {
+    if (!setup || setup.ready || autoOpened.current || HIDDEN_ON.some((p) => pathname.startsWith(p))) return
+    autoOpened.current = true
+    try {
+      if (localStorage.getItem(GUIDE_CLOSED_KEY) === today()) return
+    } catch {
+      // sin localStorage: se abre igual
+    }
+    setOpen(true)
+  }, [setup, pathname, setOpen])
+  // Con el cambio que completa las 5: felicitarlo y darle su link y su QR.
+  const wasReady = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (!setup) return
+    if (wasReady.current === false && setup.ready) {
+      setMessages((prev) => [
+        ...prev,
+        { id: crypto.randomUUID(), role: 'assistant', content: READY_TEXT,
+          actions: [{ tool: 'get_share_links', summary: 'Tu link y tu QR para clientes.', data: setup.share }] },
+      ])
+    }
+    wasReady.current = setup.ready
+  }, [setup, setMessages])
+  const closeAssistant = () => {
+    speaker.stop()
+    setVoiceMode(false)
+    setOpen(false)
+    if (setup && !setup.ready) {
+      try {
+        localStorage.setItem(GUIDE_CLOSED_KEY, today())
+      } catch {
+        // nada
+      }
+    }
+  }
 
   const chat = useMutation({
     mutationFn: (payload: { message: string; history: { role: string; content: string }[] }) =>
@@ -241,7 +294,7 @@ export default function OwnerAssistant() {
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={() => { speaker.stop(); setVoiceMode(false); setOpen(false) }}>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" onClick={closeAssistant}>
           <div className="anim-backdrop absolute inset-0 bg-black/50" aria-hidden />
           <div
             className="anim-sheet relative flex h-[min(40rem,85dvh)] w-full max-w-md flex-col overflow-hidden rounded-3xl shadow-2xl"
@@ -273,7 +326,7 @@ export default function OwnerAssistant() {
                   {speaker.muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
                 </button>
               )}
-              <button onClick={() => { speaker.stop(); setVoiceMode(false); setOpen(false) }} aria-label="Cerrar asistente" className="rounded-full p-2 opacity-90">
+              <button onClick={closeAssistant} aria-label="Cerrar asistente" className="rounded-full p-2 opacity-90">
                 <X size={20} />
               </button>
             </div>
@@ -294,6 +347,11 @@ export default function OwnerAssistant() {
             className="custom-scrollbar flex-1 overflow-y-auto overscroll-contain px-3 py-3"
             style={{ background: PAL.wallpaper, backgroundImage: wallpaperPattern(PAL.doodle), backgroundSize: '160px 160px' }}
           >
+            {setup && !setup.ready && (
+              <div className="mb-3">
+                <SetupGuide setup={setup} onSend={(t) => send(t)} busy={busy || !!pendingConfirmation} text={PAL.text} card="#151926" accent={GREEN} />
+              </div>
+            )}
             {!shown.length && (
               <div className="mx-auto mt-2 w-full text-center">
                 <p className="mx-auto w-fit rounded-lg px-3 py-1.5 text-sm shadow-sm" style={{ background: PAL.incoming, color: PAL.text }}>
@@ -337,15 +395,29 @@ export default function OwnerAssistant() {
                       <span className="whitespace-pre-line break-words">{msg.content}</span>
                       {mine && <CheckCheck size={15} className="float-right ml-2 mt-1.5" style={{ color: PAL.ticks }} aria-label="Enviado" />}
                     </div>
-                    {!mine && !msg.isError && msg.actions?.map((a, k) => (
-                      <div
-                        key={k}
-                        className="w-full rounded-2xl border border-white/10 bg-[#151926] px-3 py-2 text-xs"
-                        style={{ color: PAL.text }}
-                      >
-                        ✅ {a.summary}
-                      </div>
-                    ))}
+                    {!mine && !msg.isError && msg.actions?.map((a, k) => {
+                      const share = a.tool === 'get_share_links' ? (a.data as SetupShare | undefined) : undefined
+                      if (share?.has_page) {
+                        return <ShareCard key={k} share={share} loyalty={user?.loyalty_config?.enabled ? user.loyalty_config : null} text={PAL.text} card="#151926" accent={GREEN} />
+                      }
+                      if (share) {
+                        return (
+                          <button key={k} type="button" disabled={busy} onClick={() => send('Quiero construir mi página')}
+                            className="rounded-2xl border px-3 py-2 text-sm font-semibold disabled:opacity-50" style={{ borderColor: GREEN, color: GREEN }}>
+                            🧱 Armar mi página
+                          </button>
+                        )
+                      }
+                      return (
+                        <div
+                          key={k}
+                          className="w-full rounded-2xl border border-white/10 bg-[#151926] px-3 py-2 text-xs"
+                          style={{ color: PAL.text }}
+                        >
+                          ✅ {a.summary}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               )

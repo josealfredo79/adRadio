@@ -47,7 +47,8 @@ _MAX_LIST = 25
 # quedan en products/{user_id}/; solo esas se aceptan para un producto.
 PHOTO_KEY_PREFIX = "products/{user_id}/"
 
-READ_TOOLS = {"list_appointments", "list_orders", "list_products", "get_bot_status", "test_bot", "open_page_builder"}
+READ_TOOLS = {"list_appointments", "list_orders", "list_products", "get_bot_status", "test_bot", "open_page_builder",
+              "get_share_links"}
 CHANGE_TOOLS = {"create_product", "update_product", "update_business_hours", "set_loyalty_reward", "update_bot_info",
                 "set_home_delivery",
                 "update_page_style"}
@@ -124,6 +125,17 @@ TOOLS = [
             },
             "required": ["question"],
         },
+    },
+    {
+        "name": "get_share_links",
+        "description": (
+            "Muestra al dueño una tarjeta con el link de su página (para compartir en Facebook, estados o "
+            "grupos) y su cartel QR para imprimir y pegar en el mostrador. Úsalo para 'mi link', 'pásame mi "
+            "página', 'mi QR', 'quiero mi cartel', '¿cómo me encuentran mis clientes?', '¿cómo les comparto?'. "
+            "La tarjeta ya trae el link: NO lo escribas tú en la respuesta. Si has_page es false, ofrécele "
+            "armar su página (open_page_builder)."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "open_page_builder",
@@ -506,6 +518,10 @@ async def open_page_builder(db: AsyncSession, user: User, args: dict) -> dict:
 
 
 async def run_read_tool(db: AsyncSession, user: User, tool_name: str, args: dict) -> dict:
+    if tool_name == "get_share_links":
+        from app.services.setup_checklist import share_links
+
+        return share_links(user)
     if tool_name == "open_page_builder":
         return await open_page_builder(db, user, args)
     if tool_name == "list_appointments":
@@ -887,6 +903,8 @@ async def execute_change(db: AsyncSession, user: User, tool_name: str, args: dic
 
 
 def summarize(tool_name: str, data: dict) -> str:
+    if tool_name == "get_share_links":
+        return "Tu link y tu QR para clientes." if data.get("has_page") else "Todavía no tienes página publicada."
     if tool_name == "list_appointments":
         return f"Encontré {data.get('count', 0)} cita(s)."
     if tool_name == "list_orders":
