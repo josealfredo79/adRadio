@@ -13,7 +13,7 @@ import api from '@/lib/api'
 const MUTE_KEY = 'iaradio-voice-muted'
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='
 
-// Voz de robot para la mascota (Mascot3D): la misma voz del servidor, más
+// Voz de robot para el robot-radio (RobotFace): la misma voz del servidor, más
 // aguda (se reproduce más rápido sin conservar el tono), con un zumbido
 // (modulación en anillo mezclada) y un eco metálico corto (filtro peine).
 // Mismos números que las muestras hechas con ffmpeg para escoger el sonido.

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { X, Send, CheckCheck } from 'lucide-react'
-import MascotSmart from '@/components/MascotSmart'
+import RobotFace from '@/components/RobotFace'
 import BubbleTail from '@/components/BubbleTail'
 import { chatPalette, hhmm, wallpaperPattern } from '@/lib/chatLook'
 
@@ -152,7 +152,7 @@ export default function ChatWidget() {
           <div className="flex items-center justify-between px-3 py-2 shadow-sm" style={{ background: GREEN, color: PAL.onBrand }}>
             <div className="flex min-w-0 items-center gap-2">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95">
-                <MascotSmart mood={loading ? 'thinking' : 'idle'} size={40} color={GREEN} />
+                <RobotFace mood={loading ? 'thinking' : 'idle'} size={34} label="IaRadio" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[16px] font-semibold leading-tight">Alex · IaRadio</p>
@@ -250,14 +250,14 @@ export default function ChatWidget() {
         </div>
       )}
 
-      {/* El botón es la mascota misma (como el agente de cada negocio). */}
+      {/* El botón es el robot de IaRadio (como el agente de cada negocio). */}
       <button
         onClick={() => setOpen(!open)}
         aria-label={open ? 'Cerrar chat' : 'Abrir chat'}
         className="flex h-16 w-16 items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105 active:scale-95"
         style={{ background: open ? CARD : '#0b1220', border: `1px solid ${BORDER}` }}
       >
-        {open ? <X className="h-6 w-6 text-white" /> : <MascotSmart mood="happy" size={48} color={GREEN} />}
+        {open ? <X className="h-6 w-6 text-white" /> : <RobotFace mood="idle" size={44} label="IaRadio" />}
       </button>
     </div>
   )

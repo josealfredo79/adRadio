@@ -4,8 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
 import SEO from '@/components/SEO'
 import AgentChat from '@/components/AgentChat'
-import MascotSmart from '@/components/MascotSmart'
-import { mascotAb, trackMascot } from '@/lib/mascotAb'
+import RobotFace from '@/components/RobotFace'
 import { useNativeViewport } from '@/lib/useNativeViewport'
 import { ArrowRight, Clock, MapPin, MessageCircle, Zap } from 'lucide-react'
 import { getSiteTheme, isDarkTheme } from '@/pages/publicSite/theme'
@@ -74,11 +73,7 @@ export default function PublicSitePage() {
   // ocultan y la página sigue con las fotos de stock de su giro.
   const [broken, setBroken] = useState<string[]>([])
   const markBroken = (src: string) => setBroken((b) => (b.includes(src) ? b : [...b, src]))
-  const abVariant = mascotAb().variant
-  const openChat = () => {
-    setChatOpen(true)
-    trackMascot(site?.slug || slug, 'chat_open')
-  }
+  const openChat = () => setChatOpen(true)
 
   const { data: site, isLoading } = useQuery<PublicSite>({
     queryKey: ['public-site', slug],
@@ -119,10 +114,8 @@ export default function PublicSitePage() {
     [products]
   )
 
-  // Prueba A/B de la mascota: una visita por visitante (el servidor descarta repetidas).
   const siteSlug = site?.slug
   useEffect(() => {
-    if (siteSlug) trackMascot(siteSlug, 'view')
     captureRef(siteSlug)
   }, [siteSlug])
 
@@ -297,7 +290,6 @@ export default function PublicSitePage() {
               {site.whatsapp_number && (
                 <a
                   href={`https://wa.me/${waDigits(site.whatsapp_number)}`}
-                  onClick={() => trackMascot(slug, 'whatsapp')}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-4 w-fit text-sm text-white/80 underline underline-offset-4 hover:text-white"
@@ -536,8 +528,8 @@ export default function PublicSitePage() {
           </footer>
         </div>
 
-        {/* La mascota es el botón del chat: saluda y al tocarla abre la plática
-            (3D o imagen fija según la prueba A/B, lib/mascotAb.ts). */}
+        {/* El robot (con el color del negocio) es el botón del chat: saluda y al
+            tocarlo abre la plática. */}
         {!chatOpen && (
           <button
             type="button"
@@ -556,7 +548,7 @@ export default function PublicSitePage() {
               className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-white shadow-2xl"
               style={{ boxShadow: `0 0 0 3px ${site.color}, 0 12px 32px ${site.color}66` }}
             >
-              <MascotSmart mood="happy" size={70} color={site.color} allow3d={abVariant === '3d'} />
+              <RobotFace mood="idle" size={62} color={site.color} label={site.agent} />
             </span>
           </button>
         )}
@@ -575,8 +567,6 @@ export default function PublicSitePage() {
             joinPath={site.account_available && site.slug ? `/q/${site.slug}` : undefined}
             whatsappHref={site.whatsapp_number ? `https://wa.me/${waDigits(site.whatsapp_number)}` : undefined}
             prefill={null}
-            mascot3d={abVariant === '3d'}
-            onEvent={(e) => trackMascot(site.slug || slug, e)}
             onClose={() => setChatOpen(false)}
           />
         )}

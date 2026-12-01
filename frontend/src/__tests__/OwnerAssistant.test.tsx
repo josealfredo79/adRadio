@@ -17,7 +17,6 @@ let currentUser: Record<string, unknown> = { role: 'advertiser', business_name: 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: currentUser, setUser }),
 }))
-vi.mock('@/components/MascotSmart', () => ({ default: () => <span /> }))
 
 const PENDING = {
   reply: 'Voy a agregar el producto. ¿Confirmas?',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCheck, Mic, Send, Square, Volume2, VolumeX, X } from 'lucide-react'
@@ -6,6 +6,7 @@ import api, { getApiError } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { EDIT_PROMO_PROMPT, PROMO_TOOL, useCopilot, type CopilotAction, type PendingConfirmation } from '@/contexts/CopilotContext'
 import BrandMark, { type BrandMood } from '@/components/BrandMark'
+import RobotFace from '@/components/RobotFace'
 import BubbleTail from '@/components/BubbleTail'
 import { chatPalette, wallpaperPattern } from '@/lib/chatLook'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
@@ -14,7 +15,6 @@ import SetupGuide, { type SetupChecklist, type SetupShare } from '@/components/S
 import ShareCard from '@/components/ShareCard'
 
 // three.js solo se baja cuando el dueño usa la voz.
-const Mascot3D = lazy(() => import('@/components/Mascot3D'))
 
 // El asistente del dueño flotando en todo el panel, con la cara del chat de
 // /sitio/iaradio pero conectado al Copiloto: lee Y escribe datos (productos,
@@ -346,9 +346,7 @@ export default function OwnerAssistant() {
               className="flex shrink-0 flex-col items-center pb-1 pt-1"
               style={{ background: `color-mix(in srgb, ${GREEN} 22%, #0a0f2e)` }}
             >
-              <Suspense fallback={<div style={{ height: 150 }} />}>
-                <Mascot3D mood={mood} getLevel={speaker.level} size={130} color={GREEN} />
-              </Suspense>
+              <RobotFace mood={mood} getLevel={speaker.level} size={120} label="IaRadio" />
             </div>
           )}
 

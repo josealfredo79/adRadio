@@ -5,7 +5,7 @@ import api, { getApiError } from '@/lib/api'
 import { type FaceMood } from '@/components/BotFace'
 import PointFace3D from '@/components/PointFace3D'
 import MeshHead3D from '@/components/MeshHead3D'
-import Mascot3D from '@/components/Mascot3D'
+import RobotFace from '@/components/RobotFace'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
 import { useSpeaker } from '@/lib/useSpeaker'
 import { saveDemoDraft } from '@/lib/demoDraft'
@@ -279,7 +279,7 @@ export default function VoiceDemoSection() {
             {/* La cara que mueve la boca con la voz real */}
             <div className={`rounded-3xl bg-[#0a0f2e] px-4 pt-2 shadow-inner shadow-black/40 ${full ? 'mt-12 sm:mt-6' : ''}`}>
               {faceKind === 'mascota'
-                ? <Mascot3D mood={mood} volume={volume} getLevel={speaker.level} size={faceSize} />
+                ? <div className="flex justify-center py-4"><RobotFace mood={mood} volume={volume} getLevel={speaker.level} size={Math.round(faceSize * 0.62)} label="IaRadio" /></div>
                 : faceKind === 'puntos'
                   ? <PointFace3D mood={mood} volume={volume} getLevel={speaker.level} size={faceSize} />
                   : <MeshHead3D mood={mood} volume={volume} getLevel={speaker.level} size={faceSize} />}

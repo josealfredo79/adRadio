@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
 import AgentChat from '@/components/AgentChat'
-import MascotSmart from '@/components/MascotSmart'
+import RobotFace from '@/components/RobotFace'
 import { getSiteTheme, isDarkTheme } from '@/pages/publicSite/theme'
 
 // El bot ORIGINAL de IaRadio (el de /sitio/iaradio) flotando en la página
-// principal, igual que en la página pública de un negocio: la mascota abajo a
+// principal, igual que en la página pública de un negocio: el robot abajo a
 // la derecha y, al tocarla, la hoja del chat. Todo enlace "#pruebalo" de la
 // landing lo abre. El alta empieza cuando la persona toca "✨ Quiero probarlo gratis".
 const SLUG = 'iaradio'
@@ -66,7 +66,7 @@ export default function LandingSignup() {
             className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-white shadow-2xl"
             style={{ boxShadow: `0 0 0 3px ${site.color}, 0 12px 32px ${site.color}66` }}
           >
-            <MascotSmart mood="happy" size={70} color={site.color} />
+            <RobotFace mood="idle" size={62} label="IaRadio" />
           </span>
         </button>
       )}

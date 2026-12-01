@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Volante de IaRadio para redes (1080x1080). Para regenerar flyer_iaradio.png con Playwright:
+     page.setViewportSize({width:1080,height:1080}); page.goto('file://<repo>/scripts/flyer_iaradio.html');
+     (await page.$('#flyer')).screenshot({path:'flyer_iaradio.png'})
+     Precio: plan Arranque en backend/app/core/plans.py. Robot: docs/brand/iaradio-mark.svg. -->
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&display=block" rel="stylesheet">
+<style>
+body{margin:0}
+#flyer{width:1080px;height:1080px;position:relative;overflow:hidden;font-family:Outfit,sans-serif;color:#fff;
+ background:radial-gradient(80% 70% at 75% 18%, #17462c 0%, #0f2a18 45%, #0b1f12 100%)}
+.ring{position:absolute;border-radius:50%;border:2px solid rgba(43,212,107,.12)}
+.robot{position:absolute;right:96px;top:92px;width:300px;height:300px}
+.top{position:absolute;left:96px;top:120px;width:640px}
+h1{margin:0;font-size:120px;font-weight:900;letter-spacing:-4px;line-height:1}
+h1 span{color:#2BD46B}
+.t1{margin-top:26px;font-size:44px;font-weight:800;line-height:1.12;letter-spacing:-.5px}
+.t1 em{font-style:normal;color:#2BD46B}
+ul{position:absolute;left:96px;top:520px;margin:0;padding:0;list-style:none;font-size:34px;line-height:1.25}
+li{display:flex;align-items:center;gap:20px;margin-bottom:22px}
+li:before{content:"";flex:none;width:16px;height:16px;border-radius:50%;background:#FF5A36}
+.price{position:absolute;left:96px;bottom:132px;display:flex;align-items:center;gap:22px}
+.pill{background:#2BD46B;color:#0B1F12;font-weight:900;font-size:44px;border-radius:22px;padding:16px 30px}
+.free{font-size:32px;font-weight:800;color:#FF5A36;line-height:1.15}
+.url{position:absolute;left:96px;bottom:70px;font-size:28px;font-weight:600;color:rgba(255,255,255,.6)}
+</style></head><body><div id="flyer">
+<div class="ring" style="width:520px;height:520px;right:-14px;top:-18px"></div>
+<div class="ring" style="width:760px;height:760px;right:-134px;top:-138px;border-color:rgba(43,212,107,.06)"></div>
+<svg class="robot" viewBox="-8 -14 166 166" overflow="visible"><path d="M75 50 106 11" stroke="#2BD46B" stroke-width="7.5" stroke-linecap="round"/><circle cx="106" cy="11" r="10" fill="#FF5A36"/><rect x="6" y="44.5" width="137.5" height="104" rx="24" fill="#2BD46B"/><circle cx="46.75" cy="94" r="26.25" fill="#0B1F12"/><circle cx="46.75" cy="94" r="19.25" fill="#2BD46B"/><circle cx="46.75" cy="94" r="15.25" fill="#0B1F12"/><circle cx="46.75" cy="94" r="7" fill="#2BD46B"/><circle cx="106" cy="81.5" r="15.5" fill="#0B1F12"/><path d="M106 81.5 115.5 72" stroke="#FF5A36" stroke-width="4.5" stroke-linecap="round"/><path d="M88 113Q107 131 126 113" stroke="#0B1F12" stroke-width="7" stroke-linecap="round" fill="none"/></svg>
+<div class="top"><h1>Ia<span>Radio</span></h1>
+<div class="t1">Tu negocio atiende 24/7<br><em>por WhatsApp y en su página</em></div></div>
+<ul>
+<li>Bot con IA que contesta por ti</li>
+<li>Tu página con catálogo y pedidos</li>
+<li>Promociones y campañas por WhatsApp</li>
+<li>Cuñas de radio hechas con IA</li>
+<li>Cupones y tarjeta de sellos</li>
+</ul>
+<div class="price"><span class="pill">Desde $449/mes</span><span class="free">15 días gratis<br>sin tarjeta</span></div>
+<div class="url">www.iaradio.online</div>
+</div></body></html>
