@@ -51,7 +51,7 @@ export default function VerifyEmailPage() {
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 to-indigo-100 px-4">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <BrandMark className="block mx-auto mb-4 h-14 w-14 shadow-lg rounded-[22%]" />
+          <BrandMark className="block mx-auto mb-4 h-14 w-14 drop-shadow-md" />
         </div>
         <div className="rounded-2xl bg-white p-8 shadow-xl">
           <h2 className="mb-2 text-xl font-semibold text-gray-900">Verifica tu email</h2>

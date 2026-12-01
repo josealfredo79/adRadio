@@ -38,7 +38,7 @@ export default function RegisterPage() {
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-50 to-indigo-100 px-4 dark:from-gray-950 dark:to-gray-900">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <BrandMark className="block mx-auto mb-4 h-14 w-14 shadow-lg rounded-[22%]" />
+          <BrandMark className="block mx-auto mb-4 h-14 w-14 drop-shadow-md" />
           <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">IaRadio</h1>
           <p className="mt-1 text-gray-500 dark:text-gray-400">Empieza gratis en menos de 2 minutos</p>
         </div>

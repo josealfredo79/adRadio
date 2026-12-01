@@ -6,7 +6,7 @@ export default function LandingNav() {
     <nav className="sticky top-0 z-50 glass">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-          <BrandMark className="h-8 w-8 shrink-0 sm:h-9 sm:w-9 shadow-lg shadow-indigo-500/30 rounded-[22%]" />
+          <BrandMark className="h-8 w-8 shrink-0 sm:h-9 sm:w-9 drop-shadow-[0_4px_14px_rgba(43,212,107,0.35)]" />
           <span className="text-lg font-black tracking-tight">IaRadio</span>
         </div>
         <div className="hidden items-center gap-7 text-sm text-gray-400 sm:flex">

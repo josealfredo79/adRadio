@@ -14,7 +14,7 @@ export default function PrivacyPage() {
         </Link>
         <div className="glass rounded-3xl p-8 sm:p-12 border border-white/10 bg-white/5 backdrop-blur-xl">
           <div className="flex items-center gap-3 mb-10 pb-10 border-b border-white/10">
-            <BrandMark className="h-12 w-12 shadow-lg rounded-[22%]" />
+            <BrandMark className="h-12 w-12 drop-shadow-md" />
             <h1 className="text-3xl font-black text-white">Política de Privacidad</h1>
           </div>
           

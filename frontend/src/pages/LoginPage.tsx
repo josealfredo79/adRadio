@@ -39,7 +39,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="mb-8 text-center">
-          <BrandMark className="block mx-auto mb-4 h-14 w-14 shadow-lg rounded-[22%]" />
+          <BrandMark className="block mx-auto mb-4 h-14 w-14 drop-shadow-md" />
           <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">IaRadio</h1>
           <p className="mt-1 text-gray-500 dark:text-gray-400">Radio Publicitaria por WhatsApp con IA</p>
         </div>
