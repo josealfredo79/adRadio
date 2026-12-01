@@ -189,7 +189,7 @@ export default function PublicSitePage() {
             )}
             {site.business_hours && (
               <div className="w-full text-left">
-                <BusinessHoursCard hours={site.business_hours} color={site.color} theme={theme} />
+                <BusinessHoursCard hours={site.business_hours} color={site.color} theme={theme} paused />
               </div>
             )}
           </main>

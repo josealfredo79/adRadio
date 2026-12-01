@@ -203,7 +203,11 @@ export default function PlansPage() {
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
         {PLANS_CONFIG.map((plan) => {
           const isPopular = plan.popular
-          const isCurrentPlan = user?.current_plan === plan.key
+          // Prueba vencida o dado de baja: su plan de antes vuelve a poder elegirse.
+          // Suspendido (pago fallido) NO: su suscripción sigue viva en Stripe y
+          // pagar otra vez abriría una segunda (cobro doble).
+          const isCurrentPlan =
+            user?.current_plan === plan.key && !(user?.paused && user?.subscription_status !== 'suspended')
 
           return (
             <div

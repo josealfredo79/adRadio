@@ -21,7 +21,7 @@ export default function ShareCard({
   accent: string
 }) {
   const [qr, setQr] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
   const name = share.business_name || 'Mi negocio'
 
   useEffect(() => {
@@ -34,13 +34,28 @@ export default function ShareCard({
   const message = `Mira ${name}: pregunta precios y haz tu pedido aquí 👉 ${pageUrl}`
 
   const copy = async () => {
+    let ok = false
     try {
       await navigator.clipboard.writeText(pageUrl)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      ok = true
     } catch {
-      // Sin permiso: el link queda a la vista para copiarlo a mano.
+      // Sin permiso para el portapapeles moderno: la forma vieja casi siempre pasa.
+      const ta = document.createElement('textarea')
+      ta.value = pageUrl
+      ta.setAttribute('readonly', '')
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try {
+        ok = document.execCommand('copy')
+      } catch {
+        ok = false
+      }
+      ta.remove()
     }
+    setCopied(ok ? 'ok' : 'fail')
+    setTimeout(() => setCopied(null), ok ? 2000 : 4000)
   }
   const shareIt = async () => {
     if (navigator.share) {
@@ -61,10 +76,15 @@ export default function ShareCard({
       <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: accent }}>
         Tu link para compartir
       </p>
-      <p className="mt-1 break-all text-sm">{pageUrl}</p>
+      <p className="mt-1 select-all break-all text-sm">{pageUrl}</p>
+      {copied === 'fail' && (
+        <p className="mt-1 text-xs opacity-80" role="status">
+          No se pudo copiar solo. Mantén presionado el link de arriba para copiarlo.
+        </p>
+      )}
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => void copy()} className={btn} style={{ borderColor: accent, color: accent }}>
-          <Copy size={15} /> {copied ? '¡Copiado!' : 'Copiar'}
+          <Copy size={15} /> {copied === 'ok' ? '¡Copiado!' : 'Copiar'}
         </button>
         <button type="button" onClick={() => void shareIt()} className={btn} style={{ background: accent, borderColor: accent, color: '#0b0d16' }}>
           <Share2 size={15} /> Compartir

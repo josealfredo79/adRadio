@@ -46,6 +46,7 @@ export default function SetupGuide({
   text,
   card,
   accent,
+  paused = false,
 }: {
   setup: SetupChecklist
   onSend: (text: string) => void
@@ -53,6 +54,7 @@ export default function SetupGuide({
   text: string
   card: string
   accent: string
+  paused?: boolean
 }) {
   const [active, setActive] = useState<SetupStep['key'] | null>(null)
   const [paid, setPaid] = useState<string[]>(['Efectivo'])
@@ -84,7 +86,7 @@ export default function SetupGuide({
   return (
     <div className="rounded-2xl border border-white/10 p-3" style={{ background: card, color: text }} data-testid="setup-guide">
       <p className="text-sm leading-snug">
-        Tu negocio ya atiende en tu página. Para que tu bot venda bien te {missing.length === 1 ? 'falta 1 cosa' : `faltan ${missing.length} cosas`}:
+        {paused ? 'Tu página está en pausa, pero puedes dejar todo listo para cuando la reactives.' : 'Tu negocio ya atiende en tu página.'} Para que tu bot venda bien te {missing.length === 1 ? 'falta 1 cosa' : `faltan ${missing.length} cosas`}:
       </p>
       <div className="mt-2 flex items-center gap-2" aria-label={`${setup.done} de ${setup.total} listas`}>
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">

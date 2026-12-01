@@ -1,22 +1,47 @@
+import { useState } from 'react'
 import { CheckCircle, ArrowRight, Zap, Sparkles } from 'lucide-react'
 import WhatsAppMockup from './WhatsAppMockup'
 import BotFace from '@/components/BotFace'
 import { AnimatedStat } from '../hooks/useCountUp'
 
+const HERO_POSTER = 'https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80'
+
+/** El video pesa ~3 MB: solo en pantallas grandes y con buena conexión. En celular
+ * (datos caros, señal lenta) se queda la foto fija, que bajo la capa oscura casi no
+ * se distingue. */
+function canAffordVideo(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    if (!window.matchMedia?.('(min-width: 768px)').matches) return false
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    if (conn?.saveData) return false
+    if (conn?.effectiveType && ['slow-2g', '2g', '3g'].includes(conn.effectiveType)) return false
+  } catch {
+    return false
+  }
+  return true
+}
+
 export default function HeroSection() {
+  const [showVideo] = useState(canAffordVideo)
   return (
     <section className="relative px-5 pt-20 sm:pt-24 pb-16 sm:pb-8 overflow-hidden min-h-screen sm:min-h-[90vh] flex items-start sm:items-center">
       {/* Video background inmersivo */}
-      <video
-        autoPlay
-        muted
-        loop
-        playsInline
-        poster="https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80"
-        className="absolute top-0 left-0 w-full h-full object-cover z-0"
-      >
-        <source src="https://assets.mixkit.co/videos/preview/mixkit-abstract-digital-network-of-lines-and-lights-41945-large.mp4" type="video/mp4" />
-      </video>
+      {showVideo ? (
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster={HERO_POSTER}
+          className="absolute top-0 left-0 w-full h-full object-cover z-0"
+        >
+          <source src="https://assets.mixkit.co/videos/41945/41945-720.mp4" type="video/mp4" />
+        </video>
+      ) : (
+        <img src={HERO_POSTER} alt="" aria-hidden className="absolute top-0 left-0 w-full h-full object-cover z-0" />
+      )}
 
       {/* Overlay oscuro para contraste */}
       <div className="absolute inset-0 bg-[#06060f]/75 z-[1]" />

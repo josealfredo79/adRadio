@@ -289,7 +289,7 @@ export function Avatar({ name, color }: { name: string | null; color: string }) 
   )
 }
 
-export function BusinessHoursCard({ hours, color, theme }: { hours: BusinessHours | null | undefined; color: string; theme: SiteThemeDef }) {
+export function BusinessHoursCard({ hours, color, theme, paused = false }: { hours: BusinessHours | null | undefined; color: string; theme: SiteThemeDef; paused?: boolean }) {
   const rows = formatBusinessHours(hours)
   if (!rows.length) return null
   return (
@@ -311,10 +311,10 @@ export function BusinessHoursCard({ hours, color, theme }: { hours: BusinessHour
           <span className="font-semibold" style={{ color: theme.text }}>{row.range}</span>
         </div>
       ))}
-      <div className="flex items-center justify-between text-sm pt-2">
+      {!paused && <div className="flex items-center justify-between text-sm pt-2">
         <span style={{ color: theme.muted }}>Chat aquí y WhatsApp</span>
         <span className="font-semibold" style={{ color }}>Respuesta 24/7</span>
-      </div>
+      </div>}
     </div>
   )
 }

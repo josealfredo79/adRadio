@@ -349,7 +349,7 @@ export default function OwnerAssistant() {
           >
             {setup && !setup.ready && (
               <div className="mb-3">
-                <SetupGuide setup={setup} onSend={(t) => send(t)} busy={busy || !!pendingConfirmation} text={PAL.text} card="#151926" accent={GREEN} />
+                <SetupGuide setup={setup} paused={!!user?.paused} onSend={(t) => send(t)} busy={busy || !!pendingConfirmation} text={PAL.text} card="#151926" accent={GREEN} />
               </div>
             )}
             {!shown.length && (
@@ -575,7 +575,7 @@ export default function OwnerAssistant() {
         >
           <span className="h-6 w-px bg-white/40" aria-hidden />
           <span
-            className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-xl"
+            className="pointer-events-none flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-xl"
             style={{ boxShadow: `0 0 0 3px ${GREEN}, 0 12px 32px ${GREEN}66` }}
           >
             <MascotSmart mood="happy" size={56} color={GREEN} />

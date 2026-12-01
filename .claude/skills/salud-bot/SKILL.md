@@ -16,6 +16,13 @@ curl -s -m 20 -w ' %{http_code}\n' https://www.iaradio.online/health/ready
 ```
 200 = base de datos y Redis bien.
 
+Video de fondo de la portada (es de mixkit; cambiaron la dirección una vez sin avisar y la portada se quedó sin video semanas):
+```bash
+url=$(grep -o 'https://assets.mixkit.co[^"]*' frontend/src/pages/landing/components/HeroSection.tsx)
+curl -sI -m 20 "$url" | head -1
+```
+200 = bien. 403/404 = buscar la dirección nueva en mixkit.co (video 41945) y cambiarla en `HeroSection.tsx`.
+
 ## 1b. ¿Le queda saldo a Anthropic?
 
 Claude es el último respaldo del bot, del agente del cliente y del Copiloto. Anthropic no avisa ni tiene API de saldo: cuando se acaba, cada llamada da 400 "credit balance is too low" y nadie se entera hasta que fallan los gratis.

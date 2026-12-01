@@ -255,9 +255,13 @@ export default function DashboardPage() {
             </h1>
             <p className="mt-1 text-muted-foreground">
               Tu radio publicitaria está{' '}
-              <span className="font-medium text-green-600 dark:text-green-400">
-                {data?.subscription_status === 'active' ? 'emitiendo' : 'en prueba'}
-              </span>
+              {user?.paused ? (
+                <span className="font-medium text-red-600 dark:text-red-400">en pausa</span>
+              ) : (
+                <span className="font-medium text-green-600 dark:text-green-400">
+                  {data?.subscription_status === 'active' ? 'emitiendo' : 'en prueba'}
+                </span>
+              )}
             </p>
           </div>
 
