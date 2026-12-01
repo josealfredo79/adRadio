@@ -365,7 +365,7 @@ export default function PublicSitePage() {
           {sections.map((id) => {
             switch (id) {
               case 'beneficios':
-                return <BenefitsSection key={id} businessName={site.business_name} agent={site.agent} color={site.color} theme={theme} />
+                return <BenefitsSection key={id} businessName={site.business_name} agent={site.agent} color={site.color} theme={theme} hasStories={!!stories?.length} />
 
               case 'opiniones':
                 return stories?.length ? (

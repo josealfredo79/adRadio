@@ -195,13 +195,15 @@ export function BenefitsSection({
   agent,
   color,
   theme,
+  hasStories = false,
 }: {
   businessName: string
   agent: string
   color: string
   theme: SiteThemeDef
+  hasStories?: boolean
 }) {
-  const benefits = [
+  const all = [
     {
       icon: MessageCircle,
       title: 'Respuesta inmediata',
@@ -223,11 +225,13 @@ export function BenefitsSection({
       text: 'Conoce las experiencias de quienes ya nos eligieron, más abajo en esta página.',
     },
   ]
+  // "Confianza real" remite a las opiniones: sin opiniones, no se promete.
+  const benefits = hasStories ? all : all.filter((b) => b.title !== 'Confianza real')
 
   return (
     <section id="beneficios" className="psite-anchor max-w-6xl mx-auto px-6 pt-20 pb-4">
       <SectionHeading eyebrow="Beneficios" title={`¿Por qué elegir a ${businessName}?`} color={color} />
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${benefits.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4`}>
         {benefits.map((b, idx) => (
           <div
             key={b.title}
