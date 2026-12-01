@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CheckCircle, ArrowRight, Zap, Sparkles } from 'lucide-react'
 import WhatsAppMockup from './WhatsAppMockup'
-import RobotFace from '@/components/RobotFace'
+import BotFace from '@/components/BotFace'
 import { AnimatedStat } from '../hooks/useCountUp'
 
 const HERO_POSTER = 'https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80'
@@ -108,13 +108,13 @@ export default function HeroSection() {
                   vive más abajo y, sin esto, casi nadie bajaba a encontrarla. */}
               <a
                 href="#pruebalo"
-                aria-label="Platica con el robot de IaRadio"
+                aria-label="Platica con la carita de IaRadio"
                 className="group absolute right-full top-40 z-20 mr-3 hidden items-end gap-1 lg:flex"
               >
                 <span className="mb-10 whitespace-nowrap rounded-2xl rounded-br-sm bg-white px-3 py-2 text-sm font-bold text-gray-900 shadow-xl transition-transform group-hover:scale-105">
                   ¿Tienes un negocio?<br />¡Platícame! 🎤
                 </span>
-                <RobotFace mood="idle" size={92} label="IaRadio" />
+                <BotFace mood="idle" size={92} />
               </a>
             </div>
           </div>

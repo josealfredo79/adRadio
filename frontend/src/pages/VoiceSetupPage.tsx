@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api, { getApiError } from '@/lib/api'
 import SEO from '@/components/SEO'
-import { type FaceMood } from '@/components/BotFace'
-import RobotFace from '@/components/RobotFace'
+import BotFace, { type FaceMood } from '@/components/BotFace'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
 import { useSpeaker } from '@/lib/useSpeaker'
 import { clearDemoDraft, loadDemoDraft } from '@/lib/demoDraft'
@@ -284,7 +283,7 @@ export default function VoiceSetupPage() {
 
         {/* El escenario: la carita y lo que dice */}
         <div className="flex flex-col items-center rounded-3xl border border-border bg-card px-5 pb-6 pt-4 text-center sm:px-8">
-          <RobotFace mood={mood} volume={volume} getLevel={speaker.level} size={150} />
+          <BotFace mood={mood} volume={volume} />
           <SpeechBubble text={bubble} onReplay={() => { speaker.unlock(); void speaker.speak(bubble) }} />
 
           {step === 'intro' && !typing && (

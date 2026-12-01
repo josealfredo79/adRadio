@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams, Link } from 'react-router-dom'
-import { useEffect, useState } from 'react'
-import RobotFace from '@/components/RobotFace'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import api from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { useCopilot } from '@/contexts/CopilotContext'
@@ -59,6 +58,7 @@ const DAYS_ES: Record<string, string> = {
 
 // La misma mascota del chat del asistente (verde IaRadio). Lazy: three.js
 // no entra al bundle del dashboard hasta que se pinta la tarjeta.
+const Mascot3D = lazy(() => import('@/components/Mascot3D'))
 
 export default function DashboardPage() {
   const { user, refreshUser } = useAuth()
@@ -188,9 +188,17 @@ export default function DashboardPage() {
         >
           {/* Al pasar el mouse "pone atención", como cuando escucha. */}
           <span className="relative shrink-0">
-            <span className="flex h-[92px] w-20 items-center justify-center">
-              <RobotFace mood={talkHover ? 'listening' : 'idle'} volume={talkHover ? 0.6 : 0} size={72} label="IaRadio" />
-            </span>
+            <Suspense
+              fallback={
+                <span className="flex h-[92px] w-20 items-center justify-center">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-500 text-white">
+                    <Mic className="h-7 w-7" />
+                  </span>
+                </span>
+              }
+            >
+              <Mascot3D mood={talkHover ? 'listening' : 'happy'} size={80} />
+            </Suspense>
             <span className="absolute bottom-1 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-brand-500 text-white shadow ring-2 ring-white dark:ring-gray-950">
               <Mic className="h-4 w-4" />
             </span>

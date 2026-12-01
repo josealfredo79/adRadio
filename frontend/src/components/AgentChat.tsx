@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { FaceMood } from '@/components/BotFace'
-import RobotFace from '@/components/RobotFace'
+import MascotSmart from '@/components/MascotSmart'
 import api from '@/lib/api'
 import { ArrowLeft, CheckCheck, ClipboardList, Copy, Info, Mic, Send, ShoppingBag, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { isDarkTheme, type SiteThemeDef } from '@/pages/publicSite/theme'
@@ -22,6 +22,7 @@ import { useRecordingClock } from '@/lib/useRecordingClock'
 // negocio (/sitio/:slug, visitante anónimo). Todo por la web: gratis, sin WhatsApp.
 
 // La mascota que habla solo se descarga si el cliente usa la voz.
+const Mascot3D = lazy(() => import('@/components/Mascot3D'))
 
 export interface ChatBusiness {
   advertiser_id: string
@@ -129,6 +130,8 @@ export default function AgentChat({
   whatsappHref,
   prefill,
   onClose,
+  mascot3d = true,
+  onEvent,
   onReply,
   layout = 'sheet',
   onInfo,
@@ -149,6 +152,10 @@ export default function AgentChat({
   // Si no hay registro con código, para pedir/agendar se va a WhatsApp.
   whatsappHref?: string
   prefill: string | null
+  // Prueba A/B de la página pública (lib/mascotAb.ts): la mascota del
+  // encabezado en 3D o en imagen fija, y avisar lo que pasa en la plática.
+  mascot3d?: boolean
+  onEvent?: (event: 'message' | 'confirmed' | 'whatsapp') => void
   // El bot contestó: lo que hizo (cita, cupón, sello) puede cambiar la franja de arriba.
   onReply?: () => void
   onClose: () => void
@@ -363,6 +370,7 @@ export default function AgentChat({
     if (!message || sending) return
     if (text === undefined) setInput('')
     setSentHere(true)
+    onEvent?.('message')
     if (echo) setTurns((t) => [...t, { role: 'user', content: shown ?? message, at: new Date().toISOString() }])
     setSending(true)
     try {
@@ -409,7 +417,10 @@ export default function AgentChat({
         ]
       })
       onReply?.()
-      if (reply.trimStart().startsWith('✅')) react('happy', 2500)
+      if (reply.trimStart().startsWith('✅')) {
+        react('happy', 2500)
+        onEvent?.('confirmed')
+      }
       else if (r.data.needs_contact) react('confused', 1800)
       if (spoken) void speaker.speak(speakable(reply))
     } catch {
@@ -498,11 +509,11 @@ export default function AgentChat({
                 <ArrowLeft size={22} />
               </button>
             )}
-            {/* El robot (con el color del negocio) es la foto de perfil: piensa mientras
-                busca, guiña al confirmar. En modo voz sale grande abajo, así que aquí se quita. */}
+            {/* La mascota es la foto de perfil: piensa mientras busca, se alegra al confirmar.
+                En modo voz sale grande abajo, así que aquí se quita. */}
             {!voiceMode && (
               <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95">
-                <RobotFace mood={mood} size={34} color={color} label={business.agent || 'Asistente'} />
+                <MascotSmart mood={mood} size={40} color={color} allow3d={mascot3d || onboarding} />
               </div>
             )}
             <button
@@ -548,7 +559,9 @@ export default function AgentChat({
             className="flex shrink-0 flex-col items-center pt-1 pb-1"
             style={{ background: `color-mix(in srgb, ${color} 22%, #0a0f2e)` }}
           >
-            <RobotFace mood={onboarding && onbMood ? onbMood : mood} getLevel={speaker.level} size={120} color={color} label={business.agent || 'Asistente'} />
+            <Suspense fallback={<div style={{ height: 150 }} />}>
+              <Mascot3D mood={onboarding && onbMood ? onbMood : mood} getLevel={speaker.level} size={130} color={color} />
+            </Suspense>
           </div>
         )}
 
@@ -708,6 +721,7 @@ export default function AgentChat({
                       <a
                         href={whatsappHref}
                         target="_blank"
+                        onClick={() => onEvent?.('whatsapp')}
                         rel="noreferrer"
                         className="mt-1.5 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold shadow-sm"
                         style={{ background: color, color: pal.onBrand }}

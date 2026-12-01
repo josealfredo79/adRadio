@@ -10,6 +10,8 @@ const post = vi.fn()
 vi.mock('@/lib/api', () => ({
   default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }))
+vi.mock('@/components/MascotSmart', () => ({ default: () => null }))
+vi.mock('@/components/Mascot3D', () => ({ default: () => null }))
 vi.mock('@/lib/useSpeaker', () => ({
   useSpeaker: () => ({ speak: vi.fn(), unlock: vi.fn(), stop: vi.fn(), speaking: false, muted: false, toggleMute: vi.fn() }),
 }))

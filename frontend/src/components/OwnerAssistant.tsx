@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCheck, Mic, Send, Square, Volume2, VolumeX, X } from 'lucide-react'
 import api, { getApiError } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { EDIT_PROMO_PROMPT, PROMO_TOOL, useCopilot, type CopilotAction, type PendingConfirmation } from '@/contexts/CopilotContext'
-import BrandMark, { type BrandMood } from '@/components/BrandMark'
-import RobotFace from '@/components/RobotFace'
+import MascotSmart from '@/components/MascotSmart'
 import BubbleTail from '@/components/BubbleTail'
 import { chatPalette, wallpaperPattern } from '@/lib/chatLook'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
@@ -15,6 +14,7 @@ import SetupGuide, { type SetupChecklist, type SetupShare } from '@/components/S
 import ShareCard from '@/components/ShareCard'
 
 // three.js solo se baja cuando el dueño usa la voz.
+const Mascot3D = lazy(() => import('@/components/Mascot3D'))
 
 // El asistente del dueño flotando en todo el panel, con la cara del chat de
 // /sitio/iaradio pero conectado al Copiloto: lee Y escribe datos (productos,
@@ -130,14 +130,6 @@ export default function OwnerAssistant() {
   })
   const busy = chat.isPending || confirm.isPending || voice.isPending || uploading
   const mood = recording ? 'listening' : busy ? 'thinking' : speaker.speaking ? 'speaking' : 'idle'
-  // El robot de la marca: guiña un rato cuando algo se guardó (docs/brand, "Expresiones").
-  const [wink, setWink] = useState(false)
-  useEffect(() => {
-    if (!wink) return
-    const t = window.setTimeout(() => setWink(false), 2500)
-    return () => window.clearTimeout(t)
-  }, [wink])
-  const brandMood: BrandMood = busy ? 'pensando' : speaker.speaking ? 'alaire' : wink ? 'guino' : 'contento'
 
   useEffect(() => {
     const box = endRef.current?.closest('.overflow-y-auto')
@@ -175,7 +167,6 @@ export default function OwnerAssistant() {
     }
     // Si algo se guardó, que lo que ya está en pantalla (catálogo, horario…) se actualice.
     if (data.actions?.length) {
-      setWink(true)
       void qc.invalidateQueries()
       api.get('/me').then((r) => setUser(r.data)).catch(() => {})
     }
@@ -315,8 +306,8 @@ export default function OwnerAssistant() {
           >
           <div className="flex items-center justify-between px-3 py-2 shadow-sm" style={{ background: GREEN, color: PAL.onBrand }}>
             <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ background: '#0B1F12' }}>
-                <BrandMark mood={brandMood} className="h-7 w-7" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95">
+                <MascotSmart mood={mood} size={40} color={GREEN} />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[16px] font-semibold leading-tight">IaRadio</p>
@@ -346,7 +337,9 @@ export default function OwnerAssistant() {
               className="flex shrink-0 flex-col items-center pb-1 pt-1"
               style={{ background: `color-mix(in srgb, ${GREEN} 22%, #0a0f2e)` }}
             >
-              <RobotFace mood={mood} getLevel={speaker.level} size={120} label="IaRadio" />
+              <Suspense fallback={<div style={{ height: 150 }} />}>
+                <Mascot3D mood={mood} getLevel={speaker.level} size={130} color={GREEN} />
+              </Suspense>
             </div>
           )}
 
@@ -582,10 +575,10 @@ export default function OwnerAssistant() {
         >
           <span className="h-6 w-px bg-white/40" aria-hidden />
           <span
-            className="pointer-events-none flex h-16 w-16 items-center justify-center rounded-full shadow-xl"
-            style={{ background: '#0B1F12', boxShadow: `0 0 0 3px #2BD46B, 0 12px 32px #2BD46B66` }}
+            className="pointer-events-none flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-xl"
+            style={{ boxShadow: `0 0 0 3px ${GREEN}, 0 12px 32px ${GREEN}66` }}
           >
-            <BrandMark mood={wink ? 'guino' : 'contento'} className="h-11 w-11" />
+            <MascotSmart mood="happy" size={56} color={GREEN} />
           </span>
         </button>
       )}

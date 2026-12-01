@@ -1,6 +1,6 @@
 # El robot-radio reemplaza a la mascota redonda en todos lados
 
-Fecha: 2026-12-01 · Estado: construida
+Fecha: 2026-12-01 · Estado: REVERTIDA 2026-12-01 (el dueño prefirió la mascota 3D; se quedan el logo, la imagen de compartir y el volante)
 
 ## Qué y para quién
 IaRadio ya tiene su personaje oficial: el robot-radio (cabeza, bocina, ojo-dial, antena naranja) con 4

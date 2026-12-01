@@ -15,6 +15,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { role: 'advertiser', business_name: 'Tacos El Primo' }, setUser: vi.fn() }),
 }))
+vi.mock('@/components/MascotSmart', () => ({ default: () => <span /> }))
 vi.mock('@/lib/qrPoster', () => ({ qrDataUrl: () => Promise.resolve('data:image/png;base64,QR'), printQrPoster: vi.fn() }))
 
 const SHARE = {
