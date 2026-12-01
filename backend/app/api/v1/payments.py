@@ -2,6 +2,7 @@
 Payments router — /api/v1/plans, /api/v1/checkout, /api/v1/transactions
 """
 import logging
+import time
 
 import stripe as stripe_lib  # type: ignore
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -89,7 +90,21 @@ async def create_checkout_session(
     db: AsyncSession = Depends(get_db),
     _: None = Depends(idempotent_post),
     redis: AsyncRedis | None = Depends(get_redis_optional),
-    _founder_slot_claimed: bool = False,
+) -> dict:
+    # "Lugar de Fundadores ya apartado" NO puede ser parámetro de la ruta: FastAPI
+    # lo tomaba de la URL (?_founder_slot_claimed=true) y daba precio Fundador
+    # para siempre sin gastar lugar. Solo el reintento interno lo pasa.
+    return await _create_checkout(request, body, current_user, db, redis, founder_slot_claimed=False)
+
+
+async def _create_checkout(
+    request: Request,
+    body: CheckoutSessionBody,
+    current_user: User,
+    db: AsyncSession,
+    redis: AsyncRedis | None,
+    *,
+    founder_slot_claimed: bool,
 ) -> dict:
     try:
         plan_key = body.plan
@@ -105,6 +120,23 @@ async def create_checkout_session(
         if not settings.STRIPE_SECRET_KEY:
             raise HTTPException(status_code=503, detail="Pagos no configurados")
 
+        # Sin cobro doble: si ya hay una suscripción viva, otro Checkout abriría
+        # una segunda y Stripe cobraría las dos cada mes (nada cancela la vieja).
+        # Va antes de apartar lugar de Fundadores para no gastarlo en un rechazo.
+        live = _live_subscription_status(current_user.stripe_customer_id)
+        if live in ("past_due", "unpaid"):
+            raise HTTPException(
+                status_code=409,
+                detail="Tu último cobro no pasó y tu plan sigue abierto. Para no cobrarte doble no abrimos "
+                "otro pago: escríbenos a iaradio@iaradio.online y lo resolvemos.",
+            )
+        if live:
+            raise HTTPException(
+                status_code=409,
+                detail="Ya tienes un plan activo. Para cambiarlo escríbenos a iaradio@iaradio.online y lo "
+                "cambiamos sin cobrarte doble.",
+            )
+
         plan = PLANS[plan_key]
         interval = "month"
         # En pesos: los mismos precios que se anuncian (la cuenta de Stripe es
@@ -116,7 +148,7 @@ async def create_checkout_session(
                 raise HTTPException(status_code=400, detail="El programa Fundadores solo aplica a Arranque y Negocio")
             # No reclamar dos veces si esto es un reintento tras "No such customer"
             # (ver except InvalidRequestError abajo) — ya se reclamó en el intento original.
-            if not _founder_slot_claimed and not await _claim_founder_slot(db):
+            if not founder_slot_claimed and not await _claim_founder_slot(db):
                 raise HTTPException(status_code=409, detail="Ya no quedan lugares del programa Fundadores")
             price_mxn = FOUNDER_PRICES[plan_key]["price_mxn"]
         elif body.billing_cycle == "annual":
@@ -139,6 +171,9 @@ async def create_checkout_session(
                 }
             ],
             mode="subscription",
+            # Una página de pago vieja no debe poder pagarse después de abrir otra
+            # (dos suscripciones). 30 min es lo mínimo que permite Stripe.
+            expires_at=int(time.time()) + CHECKOUT_TTL_SECONDS,
             success_url=f"{settings.FRONTEND_URL}/app/dashboard?success=1",
             cancel_url=f"{settings.FRONTEND_URL}/app/plans",
             metadata={
@@ -161,9 +196,9 @@ async def create_checkout_session(
         if "No such customer" in str(e):
             current_user.stripe_customer_id = None
             await db.commit()
-            return await create_checkout_session(
-                request, body, current_user, db, _, redis,
-                _founder_slot_claimed=body.founder,
+            return await _create_checkout(
+                request, body, current_user, db, redis,
+                founder_slot_claimed=body.founder,
             )
         logger.exception("Stripe InvalidRequestError")
         raise HTTPException(status_code=502, detail="Error de comunicación con Stripe")
@@ -176,6 +211,35 @@ async def create_checkout_session(
     except Exception as e:
         logger.exception("Error inesperado en create_checkout_session (tipo=%s)", type(e).__name__)
         raise HTTPException(status_code=500, detail=f"Error interno al crear sesión de pago: {type(e).__name__}")
+
+
+CHECKOUT_TTL_SECONDS = 30 * 60
+
+# Estados en los que Stripe sigue cobrando (o reintentando el cobro) cada periodo.
+_LIVE_SUBSCRIPTION_STATUSES = ("active", "trialing", "past_due", "unpaid")
+
+
+def _live_subscription_status(customer_id: str | None) -> str | None:
+    """Estado de la suscripción que Stripe sigue cobrando a este cliente, o None.
+
+    Sin cliente en Stripe no puede haber suscripción (no se llama a Stripe). Un
+    cliente que Stripe ya no reconoce (cambio de llaves test→live) tampoco tiene.
+    Cualquier otro error de Stripe sube: mejor no abrir el pago que cobrar doble.
+    """
+    if not customer_id:
+        return None
+    try:
+        subs = stripe_lib.Subscription.list(customer=customer_id, status="all", limit=20)
+    except stripe_lib.error.InvalidRequestError as e:
+        if "No such customer" in str(e):
+            return None
+        raise
+    statuses = [s.status for s in subs.data if s.status in _LIVE_SUBSCRIPTION_STATUSES]
+    # Lo que más importa decirle: que un cobro falló (para que no pague otra vez).
+    for status in ("past_due", "unpaid", "active", "trialing"):
+        if status in statuses:
+            return status
+    return None
 
 
 async def _resolve_stripe_customer(user: User, db: AsyncSession) -> str:

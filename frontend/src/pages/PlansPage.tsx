@@ -126,7 +126,7 @@ export default function PlansPage() {
       <div className="text-center">
         <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Planes IaRadio</h1>
         <p className="mt-2 text-gray-500 dark:text-gray-400">
-          Sin contratos. Cancela cuando quieras. Cambia de plan en cualquier momento.
+          Sin contratos. Cancela cuando quieras. ¿Ya tienes plan y quieres cambiarlo? Escríbenos y lo cambiamos sin cobrarte doble.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">

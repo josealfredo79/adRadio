@@ -667,3 +667,173 @@ class TestChargedInPesos:
             await _reward_referral(db, referred, amount_total_cents=44900, currency="MXN")
         assert {c.kwargs["currency"] for c in credit.call_args_list} == {"mxn"}
         assert {c.kwargs["amount"] for c in credit.call_args_list} == {-44900}
+
+
+class TestNoDoubleSubscription:
+    """Un negocio que ya tiene una suscripción viva en Stripe (pagando, o con el
+    último cobro fallido que Stripe sigue reintentando) no puede abrir otro
+    pago: el sistema no cancela la anterior y quedaría pagando dos planes."""
+
+    @staticmethod
+    def _subs(*statuses):
+        return MagicMock(data=[MagicMock(status=s) for s in statuses])
+
+    async def _checkout(self, user_id, *, subs=None, founder=False, list_error=None):
+        fake_session = MagicMock(url="https://checkout.stripe.com/fake")
+        async with AsyncSessionLocal() as db:
+            user = await db.get(User, user_id)
+            with patch("app.api.v1.payments._resolve_stripe_customer", new=AsyncMock(return_value="cus_live")), \
+                 patch("app.api.v1.payments.stripe_lib.Subscription.list", return_value=subs, side_effect=list_error) as mock_list, \
+                 patch("app.api.v1.payments.stripe_lib.checkout.Session.create", return_value=fake_session) as mock_create, \
+                 patch("app.api.v1.payments.settings") as mock_settings, \
+                 patch("app.api.v1.payments.store_idempotency_response", new=AsyncMock()):
+                mock_settings.STRIPE_SECRET_KEY = "sk_test_fake"
+                mock_settings.FRONTEND_URL = "https://iaradio.online"
+                try:
+                    out = await create_checkout_session(
+                        request=_fake_request(),
+                        body=CheckoutSessionBody(plan="growth", founder=founder),
+                        current_user=user, db=db, _=None, redis=None,
+                    )
+                    return out, None, mock_create, mock_list
+                except HTTPException as e:
+                    return None, e, mock_create, mock_list
+
+    @pytest.mark.asyncio
+    async def test_active_owner_choosing_another_plan_is_not_charged_twice(self):
+        user_id = await _seed_user(current_plan="starter", stripe_customer_id="cus_live")
+        try:
+            out, err, mock_create, mock_list = await self._checkout(user_id, subs=self._subs("active"))
+            assert out is None and err.status_code == 409
+            assert "plan activo" in err.detail
+            mock_create.assert_not_called()
+            assert mock_list.call_args.kwargs["customer"] == "cus_live"
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_failed_payment_owner_cannot_open_second_subscription(self):
+        user_id = await _seed_user(current_plan="starter", stripe_customer_id="cus_live")
+        try:
+            for status in ("past_due", "unpaid"):
+                out, err, mock_create, _ = await self._checkout(user_id, subs=self._subs("canceled", status))
+                assert out is None and err.status_code == 409
+                assert "cobro no pasó" in err.detail
+                mock_create.assert_not_called()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_owner_whose_old_subscription_ended_can_pay_again(self):
+        user_id = await _seed_user(current_plan="starter", stripe_customer_id="cus_live")
+        try:
+            out, err, mock_create, _ = await self._checkout(user_id, subs=self._subs("canceled", "incomplete_expired"))
+            assert err is None and out == {"checkout_url": "https://checkout.stripe.com/fake"}
+            mock_create.assert_called_once()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_blocked_checkout_does_not_use_up_a_founder_slot(self):
+        user_id = await _seed_user(current_plan="starter", stripe_customer_id="cus_live")
+        original = await _set_founder_slots(total=5, used=0)
+        try:
+            _out, err, _, _ = await self._checkout(user_id, subs=self._subs("active"), founder=True)
+            assert err.status_code == 409
+            async with AsyncSessionLocal() as db:
+                result = await db.execute(select(FounderProgram).limit(1))
+                assert result.scalar_one().slots_used == 0
+        finally:
+            await _restore_founder_slots(original)
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_owner_without_stripe_account_skips_the_check(self):
+        """Sin cliente en Stripe no puede haber suscripción: no se le pregunta a Stripe."""
+        user_id = await _seed_user()
+        try:
+            out, err, _, mock_list = await self._checkout(user_id, subs=self._subs("active"))
+            assert err is None and out is not None
+            mock_list.assert_not_called()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_unknown_stripe_customer_counts_as_no_subscription(self):
+        """Cliente que Stripe ya no reconoce (llaves test→live): no tiene nada que cobrar."""
+        import stripe
+        user_id = await _seed_user(current_plan="starter", stripe_customer_id="cus_old")
+        try:
+            err_in = stripe.error.InvalidRequestError("No such customer: 'cus_old'", param="customer")
+            out, err, mock_create, _ = await self._checkout(user_id, list_error=err_in)
+            assert err is None and out is not None
+            mock_create.assert_called_once()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_stripe_down_does_not_open_a_payment(self):
+        """Si no se puede saber si ya paga, no se abre otro pago (mejor 502 que cobro doble)."""
+        import stripe
+        user_id = await _seed_user(current_plan="starter", stripe_customer_id="cus_live")
+        try:
+            out, err, mock_create, _ = await self._checkout(user_id, list_error=stripe.error.APIConnectionError("down"))
+            assert out is None and err.status_code == 502
+            mock_create.assert_not_called()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_old_checkout_page_expires_in_30_minutes(self):
+        import time
+        user_id = await _seed_user()
+        try:
+            before = int(time.time())
+            _out, err, mock_create, _ = await self._checkout(user_id)
+            assert err is None
+            expires = mock_create.call_args.kwargs["expires_at"]
+            assert before + 30 * 60 <= expires <= int(time.time()) + 30 * 60
+        finally:
+            await _cleanup([user_id])
+
+
+class TestFounderPriceNotFromUrl:
+    """Bug viejo: `_founder_slot_claimed` era parámetro de la ruta y FastAPI lo leía
+    de la URL: ?_founder_slot_claimed=true daba precio Fundador sin gastar lugar."""
+
+    def test_founder_flag_is_not_a_route_parameter(self):
+        import inspect
+
+        from app.main import app
+        assert "_founder_slot_claimed" not in inspect.signature(create_checkout_session).parameters
+        op = app.openapi()["paths"]["/api/v1/checkout/create-session"]["post"]
+        names = {p["name"] for p in op.get("parameters", [])}
+        assert not any("founder" in n for n in names)
+
+    @pytest.mark.asyncio
+    async def test_founder_price_from_url_needs_a_free_slot(self):
+        """Con los lugares agotados, pedir precio Fundador por la ruta real da 409."""
+        from httpx import ASGITransport, AsyncClient
+
+        from app.api.deps import get_current_user
+        from app.main import app
+        user_id = await _seed_user()
+        original = await _set_founder_slots(total=1, used=1)
+        try:
+            async with AsyncSessionLocal() as db:
+                user = await db.get(User, user_id)
+            app.dependency_overrides[get_current_user] = lambda: user
+            with patch("app.api.v1.payments.settings") as mock_settings, \
+                 patch("app.api.v1.payments.stripe_lib.checkout.Session.create") as mock_create:
+                mock_settings.STRIPE_SECRET_KEY = "sk_test_fake"
+                async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+                    resp = await c.post(
+                        "/api/v1/checkout/create-session?_founder_slot_claimed=true",
+                        json={"plan": "starter", "founder": True},
+                    )
+            assert resp.status_code == 409
+            mock_create.assert_not_called()
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+            await _restore_founder_slots(original)
+            await _cleanup([user_id])
