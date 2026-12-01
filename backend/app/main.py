@@ -144,12 +144,18 @@ class HTTPSRedirectMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+# Railway revisa la salud de cada despliegue nuevo con este Host; sin dejarlo
+# pasar, /health contesta 400 y Railway nunca pone el despliegue en línea.
+RAILWAY_HEALTHCHECK_HOST = "healthcheck.railway.app"
+
+
 class AllowedHostsMiddleware(BaseHTTPMiddleware):
     """Validate Host header against ALLOWED_HOSTS in production."""
     async def dispatch(self, request: Request, call_next):
         if not settings.DEBUG and settings.allowed_hosts_list:
             host = request.headers.get("host", "").split(":")[0]
-            if host not in settings.allowed_hosts_list and host != "localhost":
+            healthcheck = host == RAILWAY_HEALTHCHECK_HOST and request.url.path == "/health"
+            if host not in settings.allowed_hosts_list and host != "localhost" and not healthcheck:
                 return JSONResponse(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     content={"detail": "Host no permitido"},
