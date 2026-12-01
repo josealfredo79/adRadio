@@ -941,7 +941,7 @@ def send_trial_expiry_reminders():
 
                     msg = (
                         f"⏰ Hola {biz_name}, tu prueba gratuita termina en {days_left} día{'s' if days_left != 1 else ''}. "
-                        f"👉 {settings.FRONTEND_PUBLIC_URL or 'https://app.iaradio.app'}/app/plans"
+                        f"👉 {settings.FRONTEND_PUBLIC_URL or settings.BASE_URL}/app/plans"
                     )
                     if user.email.endswith("@" + NO_INBOX_DOMAIN):
                         # Alta en el chat con su WhatsApp, sin correo: el aviso le llega

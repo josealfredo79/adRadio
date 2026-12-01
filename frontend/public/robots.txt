@@ -3,4 +3,4 @@ Allow: /
 Disallow: /app/
 Disallow: /api/
 
-Sitemap: https://iaradio.app/sitemap.xml
+Sitemap: https://www.iaradio.online/sitemap.xml

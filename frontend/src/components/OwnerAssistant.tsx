@@ -5,7 +5,7 @@ import { Camera, CheckCheck, Mic, Send, Square, Volume2, VolumeX, X } from 'luci
 import api, { getApiError } from '@/lib/api'
 import { useAuth } from '@/contexts/AuthContext'
 import { EDIT_PROMO_PROMPT, PROMO_TOOL, useCopilot, type CopilotAction, type PendingConfirmation } from '@/contexts/CopilotContext'
-import MascotSmart from '@/components/MascotSmart'
+import BrandMark, { type BrandMood } from '@/components/BrandMark'
 import BubbleTail from '@/components/BubbleTail'
 import { chatPalette, wallpaperPattern } from '@/lib/chatLook'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
@@ -130,6 +130,14 @@ export default function OwnerAssistant() {
   })
   const busy = chat.isPending || confirm.isPending || voice.isPending || uploading
   const mood = recording ? 'listening' : busy ? 'thinking' : speaker.speaking ? 'speaking' : 'idle'
+  // El robot de la marca: guiña un rato cuando algo se guardó (docs/brand, "Expresiones").
+  const [wink, setWink] = useState(false)
+  useEffect(() => {
+    if (!wink) return
+    const t = window.setTimeout(() => setWink(false), 2500)
+    return () => window.clearTimeout(t)
+  }, [wink])
+  const brandMood: BrandMood = busy ? 'pensando' : speaker.speaking ? 'alaire' : wink ? 'guino' : 'contento'
 
   useEffect(() => {
     const box = endRef.current?.closest('.overflow-y-auto')
@@ -167,6 +175,7 @@ export default function OwnerAssistant() {
     }
     // Si algo se guardó, que lo que ya está en pantalla (catálogo, horario…) se actualice.
     if (data.actions?.length) {
+      setWink(true)
       void qc.invalidateQueries()
       api.get('/me').then((r) => setUser(r.data)).catch(() => {})
     }
@@ -306,8 +315,8 @@ export default function OwnerAssistant() {
           >
           <div className="flex items-center justify-between px-3 py-2 shadow-sm" style={{ background: GREEN, color: PAL.onBrand }}>
             <div className="flex min-w-0 items-center gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/95">
-                <MascotSmart mood={mood} size={40} color={GREEN} />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{ background: '#0B1F12' }}>
+                <BrandMark mood={brandMood} className="h-7 w-7" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[16px] font-semibold leading-tight">IaRadio</p>
@@ -575,10 +584,10 @@ export default function OwnerAssistant() {
         >
           <span className="h-6 w-px bg-white/40" aria-hidden />
           <span
-            className="pointer-events-none flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-xl"
-            style={{ boxShadow: `0 0 0 3px ${GREEN}, 0 12px 32px ${GREEN}66` }}
+            className="pointer-events-none flex h-16 w-16 items-center justify-center rounded-full shadow-xl"
+            style={{ background: '#0B1F12', boxShadow: `0 0 0 3px #2BD46B, 0 12px 32px #2BD46B66` }}
           >
-            <MascotSmart mood="happy" size={56} color={GREEN} />
+            <BrandMark mood={wink ? 'guino' : 'contento'} className="h-11 w-11" />
           </span>
         </button>
       )}

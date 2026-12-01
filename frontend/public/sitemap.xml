@@ -1,37 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://iaradio.app/</loc>
+    <loc>https://www.iaradio.online/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://iaradio.app/login</loc>
+    <loc>https://www.iaradio.online/login</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://iaradio.app/register</loc>
+    <loc>https://www.iaradio.online/register</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://iaradio.app/terms</loc>
+    <loc>https://www.iaradio.online/terms</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://iaradio.app/privacy</loc>
+    <loc>https://www.iaradio.online/privacy</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://iaradio.app/forgot-password</loc>
+    <loc>https://www.iaradio.online/forgot-password</loc>
     <changefreq>monthly</changefreq>
     <priority>0.2</priority>
   </url>
   <url>
-    <loc>https://iaradio.app/customer-stories</loc>
+    <loc>https://www.iaradio.online/customer-stories</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
