@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { captureRef, readRef } from '@/lib/referral'
 import Honeypot from '@/components/Honeypot'
 import CodeWait from '@/components/CodeWait'
-import { verifyError } from '@/lib/codeMessages'
+import { verifyError, cleanCode } from '@/lib/codeMessages'
 import { useQuery } from '@tanstack/react-query'
 import api, { getApiError } from '@/lib/api'
 import SEO from '@/components/SEO'
@@ -179,14 +179,13 @@ export default function JoinPage() {
                       type="text"
                       inputMode="numeric"
                       autoComplete="one-time-code"
-                      maxLength={6}
                       value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setCode(cleanCode(e.target.value))}
                       placeholder="Código de 6 dígitos"
                       autoFocus
                       className={`${input} tracking-[0.4em]`}
                     />
-                    <CodeWait sentAt={sentAt} muted="rgba(255,255,255,.6)" accent={color} onResend={() => { setCode(''); void askCode() }} />
+                    <CodeWait sentAt={sentAt} muted="rgba(255,255,255,.6)" accent={color} onCode={setCode} onResend={() => { setCode(''); void askCode() }} />
                   </>
                 )}
                 {error && <p className="text-sm text-rose-400">{error}</p>}

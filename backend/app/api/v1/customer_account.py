@@ -4,6 +4,8 @@ El cliente entra con su número + un código por WhatsApp y ve todos los
 negocios IaRadio donde es cliente; de ahí salta al portal de cada uno.
 """
 import logging
+import re
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -55,9 +57,77 @@ async def _contacts_for(db: AsyncSession, phone: str) -> list[tuple[Contact, Use
     return list(rows.all())
 
 
+# Con /mi abierto a todos ya no hay nada que esconder: cualquiera entra.
+CODE_SENT_OPEN = "Te mandamos un código por WhatsApp."
+NEW_NUMBERS_CAPPED = "Ya pediste muchos códigos hoy desde esta conexión. Intenta mañana."
+ONLY_MEXICO = "Por ahora solo números de México (10 dígitos)."
+NEW_NUMBERS_DAY_FULL = "Por ahora no podemos mandar más códigos. Intenta en unas horas."
+
+
+def _open_for(phone: str) -> bool:
+    """¿Puede entrar aunque no sea cliente de nadie? (IaRadio como app propia,
+    docs/specs/2026-11-30-iaradio-app-propia.md)."""
+    raw = (settings.CUSTOMER_ACCOUNT_OPEN or "").strip()
+    if raw.lower() == "all":
+        return True
+    return phone in {canonical_phone(p) for p in raw.split(",") if p.strip()}
+
+
+def _client_ip(request: Request) -> str:
+    """La IP que agregó el proxy de Railway: la ÚLTIMA de X-Forwarded-For.
+    La primera la escribe quien manda la petición (uvicorn con
+    --forwarded-allow-ips '*' confía en ella), así que un bot podría inventar
+    una distinta en cada intento para saltarse el tope."""
+    forwarded = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    if forwarded:
+        return forwarded[-1]
+    return request.client.host if request.client else "unknown"
+
+
+def _ip_key(ip: str) -> str:
+    return f"otp_new_ip:{ip}:{time.strftime('%Y-%m-%d')}"
+
+
+async def _ip_capped(redis: AsyncRedis, ip: str) -> bool:
+    return await redis.scard(_ip_key(ip)) >= settings.OTP_NEW_NUMBERS_PER_IP_DAILY
+
+
+async def _new_number_allowed(redis: AsyncRedis, ip: str, phone: str) -> str | None:
+    """Topes para números NUEVOS (cada código lo cobra Meta y un bot podría
+    inventar números): distintos por IP al día y, aparte, un tope diario para
+    todo IaRadio menor que el global, para que los clientes que ya existen
+    siempre tengan cupo. Reenviar al mismo número no cuenta. None = adelante;
+    si no, el mensaje para el 429."""
+    key = _ip_key(ip)
+    if await redis.sismember(key, phone):
+        return None
+    if await _ip_capped(redis, ip):
+        return NEW_NUMBERS_CAPPED
+    # SADD primero y luego contar: con peticiones al mismo tiempo, la que se
+    # pase del tope se quita a sí misma (nunca quedan más de las permitidas).
+    if await redis.sadd(key, phone):
+        await redis.expire(key, 24 * 3600)
+        if await redis.scard(key) > settings.OTP_NEW_NUMBERS_PER_IP_DAILY:
+            await redis.srem(key, phone)
+            return NEW_NUMBERS_CAPPED
+    day_key = f"otp_new_global:{time.strftime('%Y-%m-%d')}"
+    total = await redis.incr(day_key)
+    if total == 1:
+        await redis.expire(day_key, 24 * 3600)
+    if total > settings.OTP_NEW_NUMBERS_DAILY_MAX:
+        await redis.srem(key, phone)
+        if total == settings.OTP_NEW_NUMBERS_DAILY_MAX + 1:
+            logger.critical("[OTP] Tope diario de números nuevos alcanzado (%s)", settings.OTP_NEW_NUMBERS_DAILY_MAX)
+        return NEW_NUMBERS_DAY_FULL
+    return None
+
+
 @router.get("/status")
 async def account_status() -> dict:
-    return {"available": settings.CUSTOMER_ACCOUNT_ENABLED}
+    return {
+        "available": settings.CUSTOMER_ACCOUNT_ENABLED,
+        "open": (settings.CUSTOMER_ACCOUNT_OPEN or "").strip().lower() == "all",
+    }
 
 
 def _need_redis(redis: AsyncRedis | None) -> AsyncRedis:
@@ -80,16 +150,33 @@ async def request_code(
     if phone is None:
         raise HTTPException(status_code=400, detail="Escribe tu número de WhatsApp a 10 dígitos")
     redis = _need_redis(redis)
-    # Solo se gasta un WhatsApp (lo cobra Meta) si de verdad es cliente de alguien.
-    if is_honeypot_hit(body, request, "account_code") or not await _contacts_for(db, phone):
-        return {"message": CODE_SENT}
+    is_open = _open_for(phone)
+    sent = CODE_SENT_OPEN if is_open else CODE_SENT
+    if is_honeypot_hit(body, request, "account_code"):
+        return {"message": sent}
+    # Solo se gasta un WhatsApp (lo cobra Meta) si es cliente de alguien, o si
+    # /mi está abierto para él (con topes de números nuevos).
+    ip = _client_ip(request)
+    if not await _contacts_for(db, phone):
+        if not is_open:
+            return {"message": CODE_SENT}
+        # Números de otros países: Meta los cobra varias veces más caro.
+        if not phone.startswith("52"):
+            raise HTTPException(status_code=400, detail=ONLY_MEXICO)
+        blocked = await _new_number_allowed(redis, ip, phone)
+        if blocked:
+            raise HTTPException(status_code=429, detail=blocked)
+    elif is_open and await _ip_capped(redis, ip) and not await redis.sismember(_ip_key(ip), phone):
+        # Misma respuesta que a un número nuevo: si no, el 429 deja averiguar
+        # quién es cliente de algún negocio.
+        raise HTTPException(status_code=429, detail=NEW_NUMBERS_CAPPED)
     try:
         code = await issue_code(redis, phone)
     except CodeError as e:
         raise HTTPException(status_code=429, detail=str(e)) from e
     if not await send_code(phone, code):
         raise HTTPException(status_code=503, detail="No pudimos mandarte el código. Intenta más tarde.")
-    return {"message": CODE_SENT}
+    return {"message": sent}
 
 
 @router.post("/verify")
@@ -253,6 +340,20 @@ async def discover(
     return {"businesses": out}
 
 
+def _clean_name(raw) -> str:
+    """El nombre que escribió el cliente sale en el aviso al dueño por el número
+    central: sin links ni @, solo letras, espacios y . ' -"""
+    words = []
+    for w in str(raw or "").split():
+        low = w.lower()
+        if "http" in low or "www" in low or "@" in w or "/" in w or re.search(r"\.[a-z]{2,}", low):
+            continue
+        w = re.sub(r"[^\w.'-]", "", w)
+        if w:
+            words.append(w)
+    return " ".join(words)[:60]
+
+
 @router.post("/connect")
 @limiter.limit("10/minute")
 async def connect(
@@ -283,8 +384,10 @@ async def connect(
     ).first()
     if blocked:
         raise HTTPException(status_code=403, detail="No pudimos unirte a este negocio.")
-    # El nombre con el que ya lo conocen sus otros negocios.
-    name = next((c.name for c, _ in mine if (c.name or "").strip()), "Cliente")
+    # El nombre con el que ya lo conocen sus otros negocios; si nadie lo
+    # conoce (entró sin ser cliente), el que escribió en /mi.
+    typed = _clean_name(body.get("name"))
+    name = next((c.name for c, _ in mine if (c.name or "").strip()), typed or "Cliente")
     contact = Contact(advertiser_id=business.id, name=name, phone=f"+{phone}", source="directory",
                       consent_status="confirmed")
     db.add(contact)

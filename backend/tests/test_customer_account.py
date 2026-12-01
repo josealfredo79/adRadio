@@ -50,6 +50,21 @@ class MemRedis:
     async def delete(self, k):
         self.store.pop(k, None)
 
+    async def sismember(self, k, v):
+        return v in self.store.get(k, set())
+
+    async def scard(self, k):
+        return len(self.store.get(k, set()))
+
+    async def sadd(self, k, v):
+        members = self.store.setdefault(k, set())
+        added = v not in members
+        members.add(v)
+        return int(added)
+
+    async def srem(self, k, v):
+        self.store.get(k, set()).discard(v)
+
 
 def _request() -> Request:
     return Request({"type": "http", "method": "POST", "path": "/api/v1/public/me/x", "headers": [],
@@ -357,3 +372,191 @@ class TestDiscover:
             assert exc.value.status_code == 403
         finally:
             await _cleanup(ids)
+
+
+class TestOpenToEveryone:
+    """IaRadio como app propia (docs/specs/2026-11-30-iaradio-app-propia.md)."""
+
+    @staticmethod
+    def _req(ip: str, forwarded: str | None = None) -> Request:
+        headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded else []
+        return Request({"type": "http", "method": "POST", "path": "/api/v1/public/me/code", "headers": headers,
+                        "client": (ip, 1), "query_string": b""})
+
+    @pytest.mark.asyncio
+    async def test_caso1_a_stranger_gets_a_code_and_gets_in(self, monkeypatch):
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "all")
+        r = MemRedis()
+        send = AsyncMock(return_value=True)
+        with patch("app.api.v1.customer_account.send_code", send):
+            async with AsyncSessionLocal() as db:
+                out = await request_code(request=_request(), body={"phone": "55 0000 0002"}, db=db, redis=r)
+        assert out["message"] == "Te mandamos un código por WhatsApp."
+        phone, code = send.await_args.args
+        assert phone == "525500000002"
+        got = await verify_code(request=_request(), body={"phone": "55 0000 0002", "code": code}, redis=r)
+        assert ca.read_account_token(got["token"]) == "525500000002"
+
+    @pytest.mark.asyncio
+    async def test_caso1_open_only_for_listed_test_numbers(self, monkeypatch):
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "+52 55 0000 0003, 5500000004")
+        r = MemRedis()
+        send = AsyncMock(return_value=True)
+        with patch("app.api.v1.customer_account.send_code", send):
+            async with AsyncSessionLocal() as db:
+                await request_code(request=_request(), body={"phone": "5500000004"}, db=db, redis=r)
+                out = await request_code(request=_request(), body={"phone": "5500000005"}, db=db, redis=r)
+        assert [c.args[0] for c in send.await_args_list] == ["525500000004"]
+        assert out["message"] == "Si tu número está registrado con algún negocio, te llegará un código por WhatsApp."
+
+    @pytest.mark.asyncio
+    async def test_caso2_switched_off_strangers_get_nothing(self, monkeypatch):
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "")
+        from app.api.v1.customer_account import account_status
+
+        r = MemRedis()
+        send = AsyncMock(return_value=True)
+        with patch("app.api.v1.customer_account.send_code", send):
+            async with AsyncSessionLocal() as db:
+                out = await request_code(request=_request(), body={"phone": "55 0000 0006"}, db=db, redis=r)
+        send.assert_not_called()
+        assert out["message"] == "Si tu número está registrado con algún negocio, te llegará un código por WhatsApp."
+        assert (await account_status())["open"] is False
+
+    @pytest.mark.asyncio
+    async def test_caso3_too_many_new_numbers_from_one_connection(self, monkeypatch):
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "all")
+        monkeypatch.setattr(settings, "OTP_NEW_NUMBERS_PER_IP_DAILY", 2)
+        user_ids, stored_phone, typed_phone, _ = await _seed()
+        try:
+            r = MemRedis()
+            send = AsyncMock(return_value=True)
+            ip = f"10.9.{uuid.uuid4().int % 250}.1"
+            with patch("app.api.v1.customer_account.send_code", send):
+                async with AsyncSessionLocal() as db:
+                    for n in ("5511110001", "5511110002"):
+                        await request_code(request=self._req(ip), body={"phone": n}, db=db, redis=r)
+                    with pytest.raises(HTTPException) as exc:
+                        await request_code(request=self._req(ip), body={"phone": "5511110003"}, db=db, redis=r)
+                    assert exc.value.status_code == 429 and "esta conexión" in exc.value.detail
+                    # Un cliente que ya existe recibe la MISMA respuesta (si no, el
+                    # 429 deja averiguar quién es cliente) y no se le manda nada.
+                    with pytest.raises(HTTPException) as exc2:
+                        await request_code(request=self._req(ip), body={"phone": typed_phone}, db=db, redis=r)
+                    assert exc2.value.detail == exc.value.detail
+                    # Reenviar a uno de los suyos sí se puede.
+                    r.store.pop("otp_cooldown:525511110001", None)
+                    await request_code(request=self._req(ip), body={"phone": "5511110001"}, db=db, redis=r)
+                    # Otra conexión sí puede, y ahí el cliente existente también.
+                    await request_code(request=self._req("10.8.8.8"), body={"phone": "5511110003"}, db=db, redis=r)
+                    await request_code(request=self._req("10.8.8.8"), body={"phone": typed_phone}, db=db, redis=r)
+            sent_to = [c.args[0] for c in send.await_args_list]
+            assert sent_to == ["525511110001", "525511110002", "525511110001", "525511110003",
+                               ca.canonical_phone(stored_phone)]
+        finally:
+            await _cleanup(user_ids)
+
+
+class TestJoinWithName:
+    @pytest.mark.asyncio
+    async def test_caso5_a_stranger_joins_with_the_name_he_typed(self):
+        from app.api.v1.customer_account import connect
+
+        await engine.dispose()
+        tag = uuid.uuid4().hex[:6]
+        async with AsyncSessionLocal() as db:
+            biz = User(email=f"{uuid.uuid4()}@test.com", password_hash="x", business_name=f"Tacos {tag}",
+                       city="Tlaxiaco", slug=f"tacos-{tag}")
+            db.add(biz)
+            await db.commit()
+            ids = [biz.id]
+        token = ca.make_account_token(f"5255{uuid.uuid4().int % 10**8:08d}")
+        try:
+            async with AsyncSessionLocal() as db:
+                await connect(request=_request(), body={"slug": biz.slug, "name": "  Ana   López "},
+                              authorization=f"Bearer {token}", db=db)
+            async with AsyncSessionLocal() as db:
+                c = (await db.execute(Contact.__table__.select().where(Contact.advertiser_id == biz.id))).one()
+            assert c.name == "Ana López"
+        finally:
+            await _cleanup(ids)
+
+
+class TestSameContactOnWhatsapp:
+    @pytest.mark.parametrize("meta_from", ["5219531234567", "529531234567"])
+    def test_caso13_whatsapp_finds_the_contact_made_in_the_app(self, meta_from):
+        # /connect guarda "+" + número canónico; el webhook de Meta arma
+        # from_number = "+" + msg["from"] (con o sin el 1 móvil) y el pipeline
+        # busca el contacto entre estas variantes: debe ser el mismo.
+        from app.services.inbound_pipeline import _phone_candidates
+
+        stored_by_app = "+" + ca.canonical_phone("953 123 4567")
+        assert stored_by_app in _phone_candidates(f"+{meta_from}")
+
+
+class TestOpenAbuse:
+    """Arreglos del revisor-dinero antes de abrir /mi a todos."""
+
+    @staticmethod
+    def _req(forwarded: str) -> Request:
+        return Request({"type": "http", "method": "POST", "path": "/api/v1/public/me/code",
+                        "headers": [(b"x-forwarded-for", forwarded.encode())],
+                        "client": ("100.64.0.1", 1), "query_string": b""})
+
+    @pytest.mark.asyncio
+    async def test_caso3_a_made_up_first_ip_does_not_dodge_the_cap(self, monkeypatch):
+        # El bot escribe una IP inventada al principio; Railway agrega la real al final.
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "all")
+        monkeypatch.setattr(settings, "OTP_NEW_NUMBERS_PER_IP_DAILY", 2)
+        r = MemRedis()
+        send = AsyncMock(return_value=True)
+        with patch("app.api.v1.customer_account.send_code", send):
+            async with AsyncSessionLocal() as db:
+                for i, n in enumerate(("5512340001", "5512340002", "5512340003")):
+                    req = self._req(f"1.2.3.{i}, 203.0.113.9")
+                    if i < 2:
+                        await request_code(request=req, body={"phone": n}, db=db, redis=r)
+                    else:
+                        with pytest.raises(HTTPException) as exc:
+                            await request_code(request=req, body={"phone": n}, db=db, redis=r)
+                        assert exc.value.status_code == 429
+        assert send.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_caso3_new_numbers_have_their_own_daily_cap(self, monkeypatch):
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "all")
+        monkeypatch.setattr(settings, "OTP_NEW_NUMBERS_DAILY_MAX", 2)
+        r = MemRedis()
+        send = AsyncMock(return_value=True)
+        with patch("app.api.v1.customer_account.send_code", send):
+            async with AsyncSessionLocal() as db:
+                for i in range(2):
+                    await request_code(request=self._req(f"198.51.100.{i}"), body={"phone": f"551234500{i}"}, db=db, redis=r)
+                with pytest.raises(HTTPException) as exc:
+                    await request_code(request=self._req("198.51.100.9"), body={"phone": "5512345009"}, db=db, redis=r)
+        assert exc.value.status_code == 429 and send.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_caso1_new_numbers_only_from_mexico(self, monkeypatch):
+        monkeypatch.setattr(settings, "CUSTOMER_ACCOUNT_OPEN", "all")
+        r = MemRedis()
+        send = AsyncMock(return_value=True)
+        with patch("app.api.v1.customer_account.send_code", send):
+            async with AsyncSessionLocal() as db:
+                with pytest.raises(HTTPException) as exc:
+                    await request_code(request=self._req("192.0.2.1"), body={"phone": "+44 7700 900123"}, db=db, redis=r)
+        assert exc.value.status_code == 400 and "México" in exc.value.detail
+        send.assert_not_called()
+
+    @pytest.mark.parametrize("raw,clean", [
+        ("Ana López", "Ana López"),
+        ("Ana https://pago-falso.mx", "Ana"),
+        ("Ana www.estafa.com @soporte", "Ana"),
+        ("Gana dinero en bit.ly", "Gana dinero en"),
+        ("María <b>José</b>", "María"),
+        ("O'Brien Pérez-Luna", "O'Brien Pérez-Luna"),
+    ])
+    def test_caso5_name_without_links(self, raw, clean):
+        from app.api.v1.customer_account import _clean_name
+
+        assert _clean_name(raw) == clean

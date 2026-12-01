@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Honeypot from '@/components/Honeypot'
 import CodeWait from '@/components/CodeWait'
-import { verifyError } from '@/lib/codeMessages'
+import { verifyError, cleanCode } from '@/lib/codeMessages'
 import api, { getApiError } from '@/lib/api'
 import SEO from '@/components/SEO'
 import { useNativeViewport } from '@/lib/useNativeViewport'
@@ -35,7 +35,7 @@ interface DiscoverBusiness {
 export default function MyAccountPage() {
   const [token, setToken] = useState<string | null>(readAccountToken)
   useNativeViewport('#111b21')
-  const { data: status } = useQuery<{ available: boolean }>({
+  const { data: status } = useQuery<{ available: boolean; open?: boolean }>({
     queryKey: ['account-status'],
     queryFn: () => api.get('/public/me/status').then((r) => r.data),
     enabled: !token,
@@ -90,7 +90,7 @@ export default function MyAccountPage() {
           ) : recent.length && !showLogin ? (
             <RecentChats chats={recent} onLogin={() => setShowLogin(true)} />
           ) : (
-            <Login onToken={onToken} />
+            <Login onToken={onToken} open={!!status?.open} />
           )}
         </div>
       </div>
@@ -98,7 +98,7 @@ export default function MyAccountPage() {
   )
 }
 
-function Login({ onToken }: { onToken: (t: string) => void }) {
+function Login({ onToken, open }: { onToken: (t: string) => void; open: boolean }) {
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [trap, setTrap] = useState('')
@@ -153,9 +153,13 @@ function Login({ onToken }: { onToken: (t: string) => void }) {
 
   return (
     <main className="mt-6">
-      <h1 className="text-3xl font-bold tracking-tight">Todos tus negocios, en un solo lugar</h1>
+      <h1 className="text-3xl font-bold tracking-tight">
+        {open ? 'Platica con los negocios de tu ciudad' : 'Todos tus negocios, en un solo lugar'}
+      </h1>
       <p className="mt-3 text-[15px] leading-relaxed text-white/60">
-        Tus sellos, citas, cupones y promociones de cada negocio donde eres cliente. Entra con tu número de WhatsApp.
+        {open
+          ? 'Pregunta precios, haz pedidos y aparta tu cita, gratis. Entra con tu número: te mandamos un código por WhatsApp.'
+          : 'Tus sellos, citas, cupones y promociones de cada negocio donde eres cliente. Entra con tu número de WhatsApp.'}
       </p>
 
       <form
@@ -184,14 +188,13 @@ function Login({ onToken }: { onToken: (t: string) => void }) {
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={6}
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => setCode(cleanCode(e.target.value))}
               placeholder="Código de 6 dígitos"
               autoFocus
               className={`${input} tracking-[0.4em]`}
             />
-            <CodeWait sentAt={sentAt} muted="rgba(255,255,255,.6)" accent={'#a5b4fc'} onResend={() => { setCode(''); void askCode() }} />
+            <CodeWait sentAt={sentAt} muted="rgba(255,255,255,.6)" accent={'#a5b4fc'} onCode={setCode} onResend={() => { setCode(''); void askCode() }} />
           </>
         )}
         {error && <p className="text-sm text-rose-400">{error}</p>}
@@ -248,7 +251,7 @@ function Businesses({ token, onLogout }: { token: string; onLogout: () => void }
       </div>
 
       {tab === 'discover' ? (
-        <Discover token={token} />
+        <Discover token={token} needsName={!!data && data.businesses.length === 0} />
       ) : (
         <>
           {data && data.businesses.length === 0 && (
@@ -294,7 +297,9 @@ function Businesses({ token, onLogout }: { token: string; onLogout: () => void }
 
 // Otros negocios IaRadio: el cliente se une y les escribe gratis, sin
 // WhatsApp (backend: /public/me/discover y /connect).
-function Discover({ token }: { token: string }) {
+const NAME_KEY = 'iaradio_my_name'
+
+function Discover({ token, needsName }: { token: string; needsName: boolean }) {
   const navigate = useNavigate()
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
@@ -312,11 +317,23 @@ function Discover({ token }: { token: string }) {
     queryFn: () => api.get('/public/me/discover', { headers, params: { q: term } }).then((r) => r.data),
   })
 
-  const join = async (slug: string) => {
+  // Ningún negocio lo conoce todavía: antes de unirse, su nombre (una vez),
+  // para que el dueño no vea "Cliente" (spec 2026-11-30-iaradio-app-propia, caso 5).
+  const [askName, setAskName] = useState<string | null>(null)
+  const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
+
+  const join = async (slug: string, typedName?: string) => {
+    const myName = (typedName ?? name).trim()
+    if (needsName && !myName) {
+      setAskName(slug)
+      return
+    }
+    if (myName) localStorage.setItem(NAME_KEY, myName)
+    setAskName(null)
     setJoining(slug)
     setError(null)
     try {
-      const { data: out } = await api.post('/public/me/connect', { slug }, { headers })
+      const { data: out } = await api.post('/public/me/connect', { slug, ...(myName ? { name: myName } : {}) }, { headers })
       navigate(out.portal_path)
     } catch (err) {
       setError(getApiError(err, 'No se pudo unir a este negocio'))
@@ -339,6 +356,35 @@ function Discover({ token }: { token: string }) {
         Escríbele gratis a cualquier negocio, sin WhatsApp. Al unirte, el negocio podrá mandarte avisos y promociones.
       </p>
       {error && <p className="mt-3 text-sm text-rose-400">{error}</p>}
+      {askName && (
+        <div className="fixed inset-0 z-30 flex items-end bg-black/60" onClick={() => setAskName(null)}>
+          <form
+            className="mx-auto w-full max-w-lg rounded-t-3xl bg-[#1f2c34] p-5"
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (name.trim()) void join(askName, name)
+            }}
+          >
+            <p className="text-lg font-semibold">¿Cómo te llamas?</p>
+            <p className="mt-1 text-sm text-white/55">Así te verán los negocios.</p>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              autoFocus
+              maxLength={60}
+              placeholder="Tu nombre"
+              aria-label="Tu nombre"
+              className="mt-4 w-full rounded-2xl border border-white/15 bg-white/5 px-4 py-3.5 text-lg text-white placeholder-white/30 focus:border-indigo-400 focus:outline-none"
+            />
+            <button type="submit" disabled={!name.trim()} className="mt-3 w-full rounded-2xl bg-indigo-500 py-3.5 font-semibold text-white disabled:opacity-40">
+              Listo
+            </button>
+          </form>
+        </div>
+      )}
       {isLoading && <p className="mt-6 text-white/50">Buscando…</p>}
       {data && data.businesses.length === 0 && (
         <p className="mt-6 text-white/60">{term ? 'No encontramos negocios con esa búsqueda.' : 'Todavía no hay otros negocios cerca.'}</p>

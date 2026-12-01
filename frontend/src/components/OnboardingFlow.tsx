@@ -8,7 +8,7 @@ import CodeWait from '@/components/CodeWait'
 import OnboardingCard, { type EditField } from '@/components/OnboardingCard'
 import { hoursLines } from '@/lib/onboardingDraft'
 import { EMPTY_DRAFT, giroLook, progressOf, type Draft } from '@/lib/onboardingDraft'
-import { verifyError } from '@/lib/codeMessages'
+import { verifyError, cleanCode } from '@/lib/codeMessages'
 import { canRecordVoice, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
 import { useRecordingClock } from '@/lib/useRecordingClock'
 import { speakable } from '@/lib/speakable'
@@ -862,10 +862,10 @@ export default function OnboardingFlow({
         </form>
       case 'code':
         return <div className="grid gap-2">
-          <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="123456"
-            inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus aria-label="Código"
+          <input value={code} onChange={(e) => setCode(cleanCode(e.target.value))} placeholder="123456"
+            inputMode="numeric" autoComplete="one-time-code" autoFocus aria-label="Código"
             className="w-full rounded-full px-4 py-3 text-center text-xl tracking-[0.4em] outline-none" style={{ background: pal.field, color: pal.text }} />
-          <CodeWait sentAt={sentAt} muted={pal.meta} accent={brand} onResend={() => { setCode(''); void askCode() }} />
+          <CodeWait sentAt={sentAt} muted={pal.meta} accent={brand} onCode={setCode} onResend={() => { setCode(''); void askCode() }} />
           <button type="button" className="text-left text-xs underline" style={{ color: pal.meta }} onClick={() => { setStage('phone'); setCode(''); setError(null) }}>
             Cambiar número
           </button>

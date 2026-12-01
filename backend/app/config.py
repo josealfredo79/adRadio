@@ -98,6 +98,17 @@ class Settings(BaseSettings):
     # Railway cuando Meta apruebe la plantilla de arriba; apagado, /mi dice
     # "muy pronto" y el portal no muestra el link.
     CUSTOMER_ACCOUNT_ENABLED: bool = False
+    # IaRadio como app propia (docs/specs/2026-11-30-iaradio-app-propia.md):
+    # /mi manda código también a quien todavía no es cliente de nadie.
+    # "" = apagado (solo clientes), "all" = cualquiera, o lista de teléfonos
+    # separados por coma para probar.
+    CUSTOMER_ACCOUNT_OPEN: str = ""
+    # Números NUEVOS (no clientes de nadie) a los que se manda código desde
+    # una misma IP al día: cada código lo cobra Meta.
+    OTP_NEW_NUMBERS_PER_IP_DAILY: int = 5
+    # Números nuevos al día para todo IaRadio: menos que OTP_GLOBAL_DAILY_MAX
+    # para que un ataque no deje sin código a los clientes que ya existen.
+    OTP_NEW_NUMBERS_DAILY_MAX: int = 150
     # Desde cuántas respuestas por WhatsApp del bot en el mes se invita a los
     # clientes al portal web. 0 = desde el primer mensaje (decisión del dueño,
     # 2026-10-02: sin confirmación oficial de Meta sobre los 1,000 mensajes de

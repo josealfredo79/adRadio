@@ -8,3 +8,14 @@ export function verifyError(err: unknown): string {
   }
   return getApiError(err, 'No se pudo verificar el código')
 }
+
+/** Los 6 dígitos del código, aunque peguen el mensaje completo de WhatsApp
+ * ("Tu código es 123456…"). Tecleado a mano: solo dígitos, máximo 6. */
+export function cleanCode(raw: string): string {
+  const digits = raw.replace(/\D/g, '')
+  if (digits.length > 6) {
+    const six = raw.match(/(?<!\d)\d{6}(?!\d)/)
+    if (six) return six[0]
+  }
+  return digits.slice(0, 6)
+}
