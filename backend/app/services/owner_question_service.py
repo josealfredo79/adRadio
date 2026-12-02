@@ -17,6 +17,7 @@
    cierra y, si el cliente no ha vuelto a escribir, le manda la respuesta.
 """
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import or_, select, update
@@ -24,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.redis import get_redis_optional
+from app.models.contact import Contact
 from app.models.knowledge_base import KnowledgeBase
 from app.models.message import Message
 from app.models.owner_question import OwnerQuestion
@@ -307,6 +309,73 @@ async def _answers_question(question: str, message: str) -> bool:
     return not verdict.strip().upper().startswith("NO")
 
 
+# "¿Quién será?", "dame detalles", "¿qué cliente es?" con una pregunta de
+# cliente pendiente: quiere saber quién preguntó, no es una orden para el
+# Copiloto (2-dic-2026: "quien sera puedes darme detalles" acabó en "No hay
+# citas para hoy"). Si menciona citas, pedidos, ventas… sí es para el Copiloto.
+_ASKS_WHO = re.compile(
+    r"\bqui[eé]n(es)?\s+(es|era|ser[aá]|fue|pregunt\w*|escrib\w*|me\s+escrib\w*)\b"
+    r"|\bqui[eé]n\s*\?|\bdetalles?\b|\bm[aá]s\s+(datos|informaci[oó]n|info)\b|\bsus\s+datos\b"
+    r"|\bsu\s+(n[uú]mero|tel[eé]fono|cel(ular)?|nombre)\b|\b(qu[eé]|cu[aá]l)\s+cliente\b",
+    re.IGNORECASE,
+)
+_COPILOT_TOPIC = re.compile(
+    r"\b(citas?|pedidos?|ventas?|vend\w+|cobr\w+|campa[ñn]as?|promos?|promociones?|cupon(es)?|cup[oó]n"
+    r"|contactos|clientes\s+tengo|productos?|cat[aá]logo|horario)\b",
+    re.IGNORECASE,
+)
+_MX = timezone(timedelta(hours=-6))
+_WINDOW = timedelta(hours=24)
+
+
+def asks_who_asked(message: str) -> bool:
+    # Corto: una respuesta de verdad puede decir "detalles" ("sí, más detalles en
+    # tienda") y esa sí le tiene que llegar al cliente.
+    return (len(message.split()) <= 8 and bool(_ASKS_WHO.search(message))
+            and not _COPILOT_TOPIC.search(message))
+
+
+def _when(dt: datetime, now: datetime) -> str:
+    local, today = dt.astimezone(_MX), now.astimezone(_MX).date()
+    day = ("hoy" if local.date() == today else "ayer" if local.date() == today - timedelta(days=1)
+           else f"el {local.day}/{local.month}")
+    return f"{day} a las {local:%H:%M}"
+
+
+async def who_asked_reply(db: AsyncSession, pending: list[OwnerQuestion], owners: list[User],
+                          now: datetime | None = None) -> str:
+    """Quién hizo cada pregunta pendiente: nombre, teléfono, cuándo, hasta
+    cuándo se le puede contestar por WhatsApp y la liga a su plática."""
+    now = now or datetime.now(timezone.utc)
+    names = dict((await db.execute(
+        select(Contact.id, Contact.name).where(Contact.id.in_([q.contact_id for q in pending if q.contact_id]))
+    )).all()) if any(q.contact_id for q in pending) else {}
+    by_id = {o.id: o for o in owners}
+    base = (settings.FRONTEND_URL or "https://www.iaradio.online").rstrip("/")
+    blocks = []
+    for q in pending[:3]:
+        name = names.get(q.contact_id) or "Un cliente"
+        lines = [f"👤 *{name}* · {q.customer_phone}"]
+        if len(owners) > 1 and by_id.get(q.advertiser_id):
+            lines.append(f"🏪 {by_id[q.advertiser_id].business_name or 'tu negocio'}")
+        lines.append(f"❓ “{q.question}”")
+        deadline = q.created_at + _WINDOW
+        if deadline > now:
+            lines.append(f"🕐 Preguntó {_when(q.created_at, now)}. Puedes contestarle por aquí hasta "
+                         f"{_when(deadline, now)}.")
+        else:
+            lines.append(f"🕐 Preguntó {_when(q.created_at, now)}. Ya pasaron 24 horas: WhatsApp no deja "
+                         "mandarle la respuesta desde el negocio; escríbele tú directo.")
+        lines.append(f"💬 Su plática: {base}/app/inbox?buscar={re.sub(r'[^0-9]', '', q.customer_phone)}")
+        blocks.append("\n".join(lines))
+    head = ("Te preguntó esto:" if len(pending) == 1
+            else f"Tienes {len(pending)} preguntas de clientes sin contestar"
+                 + (" (te muestro las 3 más nuevas)" if len(pending) > 3 else "") + ":")
+    tail = ("Para contestarle, escríbeme aquí la respuesta 👇" if len(pending) == 1
+            else "Para contestar una, mantén presionado su aviso, toca *Responder* y escribe ahí.")
+    return f"{head}\n\n" + "\n\n".join(blocks) + f"\n\n{tail}"
+
+
 def _business(owner: User, several: bool) -> str | None:
     """Nombre del negocio para "Se manda a los clientes de X" (solo con varias cuentas)."""
     return (owner.business_name or "tu negocio").strip() if several else None
@@ -435,6 +504,10 @@ async def handle_owner_message(
     if context_wamid:
         # Respondió citando el aviso: sabemos exactamente a qué pregunta contesta.
         oq = (await db.execute(base.where(OwnerQuestion.owner_wamid == context_wamid))).scalar_one_or_none()
+        if oq is not None and asks_who_asked(message):
+            # Citó el aviso para preguntar quién es: eso no se le manda al cliente.
+            await send_platform_text(from_number, await who_asked_reply(db, [oq], list(owners)))
+            return
         if oq is None:
             # Citó el aviso de una pregunta que ya contestó desde el Inbox: no
             # se le vuelve a mandar nada al cliente ni va al Copiloto.
@@ -482,6 +555,9 @@ async def handle_owner_message(
                 return
 
         pending = (await db.execute(base.order_by(OwnerQuestion.created_at.desc()))).scalars().all()
+        if pending and asks_who_asked(message):
+            await send_platform_text(from_number, await who_asked_reply(db, list(pending), list(owners)))
+            return
         if not pending or not await _answers_question(pending[0].question, message):
             # No contesta a un cliente: es una instrucción para el Copiloto.
             await command()

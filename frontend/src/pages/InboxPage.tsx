@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import api, { getAccessToken } from '@/lib/api'
 import { MessageSquare, User, Clock, Flame, Thermometer, Snowflake, CheckCircle, X, FileText, Search, Send, Bot, BotOff, Globe, Check, CheckCheck, AlertCircle } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
@@ -124,10 +125,15 @@ const STATUS_LABEL = {
 export default function InboxPage() {
   const qc = useQueryClient()
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState<string>('active')
+  // ?buscar=<teléfono>: la liga que manda el chat de IaRadio ("¿quién es?")
+  // abre directo la plática de ese cliente, esté activa, escalada o cerrada.
+  const [params] = useSearchParams()
+  const deepSearch = params.get('buscar')
+  const deepOpened = useRef(false)
+  const [statusFilter, setStatusFilter] = useState<string>(deepSearch ? '' : 'active')
   const [leadScoreFilter, setLeadScoreFilter] = useState<string>('')
   const [planRequestFilter, setPlanRequestFilter] = useState(false)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(deepSearch ?? '')
   const [replyText, setReplyText] = useState('')
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const selectedIdRef = useRef<string | null>(null)
@@ -194,6 +200,12 @@ export default function InboxPage() {
     const q = search.toLowerCase()
     return c.contact.name.toLowerCase().includes(q) || (c.contact.phone ?? '').toLowerCase().includes(q)
   })
+
+  useEffect(() => {
+    if (!deepSearch || deepOpened.current || !filtered) return
+    deepOpened.current = true
+    if (filtered.length === 1) setSelectedId(filtered[0].id)
+  }, [deepSearch, filtered])
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
