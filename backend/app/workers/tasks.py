@@ -1411,3 +1411,13 @@ def trigger_automation_for_contact(contact_id: str, advertiser_id: str, trigger:
             await db.commit()
 
     run_async(_run())
+
+
+@celery_app.task
+def worker_heartbeat():
+    """Celery Beat cada 5 min: señal de vida de beat + worker (heartbeat.py).
+    /health/ready la revisa y el monitoreo avisa si se para."""
+    from app.config import settings
+    from app.services.heartbeat import record_sync
+
+    record_sync(settings.REDIS_URL)

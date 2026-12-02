@@ -49,6 +49,11 @@ Mientras las variables de abajo estén vacías, todo funciona como antes.
        una pregunta que tu asistente no pudo contestar:` / `{{2}}` / `Responde a este mensaje con la
        respuesta y se la enviamos a tu cliente.`
      Las alertas y el aviso de tope siguen sin plantilla: fuera de la ventana de 24 h no llegan.
+     - `alerta_iaradio` (avisos técnicos al dueño de IaRadio: caídas, chequeo diario; spec
+       docs/specs/2026-12-02-vigilancia-y-autoarreglo.md). Utilidad, Español (MEX):
+       `Aviso técnico de tu cuenta de IaRadio: {{1}}` / `Revisa el estado del servicio en tu panel de administración.`
+       Ejemplo de {{1}}: `IaRadio está caído desde las 10:30. Falla: base de datos. Reinicié adRadio una vez.`
+       La manda GitHub (.github/scripts/avisar.sh) y el chequeo diario de la app.
 4. Token: el del usuario del sistema con la app IARadio y ese WABA asignados
    (`whatsapp_business_messaging`).
 5. Suscribe la app IARadio a los webhooks de ese WABA (campo `messages`).

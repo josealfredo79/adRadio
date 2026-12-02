@@ -332,6 +332,16 @@ async def health_ready():
     except Exception:
         logger.warning("[HEALTH] redis check failed", exc_info=True)
         failing.append("redis")
+    else:
+        # Worker y beat: sin su señal de vida no salen campañas ni recordatorios
+        # (heartbeat.py). El monitoreo reinicia el worker, no la web.
+        from app.services.heartbeat import is_stale
+
+        try:
+            if await asyncio.wait_for(is_stale(redis), timeout=3):
+                failing.append("worker")
+        except Exception:
+            logger.warning("[HEALTH] worker heartbeat check failed", exc_info=True)
     if failing:
         return JSONResponse({"status": "down", "failing": failing}, status_code=503)
     return {"status": "ok"}

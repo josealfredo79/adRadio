@@ -1,13 +1,24 @@
 # Monitoreo: cada 10 min revisa que producción de verdad funcione (base de
-# datos + Redis vía /health/ready, y que la página cargue). Si falla 3 veces
-# seguidas abre un issue "🚨 IaRadio caído" — GitHub le manda correo al dueño
-# del repo — y comenta en él mientras siga caído; al volver, lo cierra.
+# datos, Redis y la señal de vida del worker vía /health/ready, y que la página
+# cargue). Spec: docs/specs/2026-12-02-vigilancia-y-autoarreglo.md (Fase A).
+#
+# - Primera vez que falla (3 intentos, 1 min entre cada uno): abre el issue
+#   "caida", reinicia UNA vez el servicio afectado (worker si solo falla el
+#   worker; si no, la web) y avisa por WhatsApp + correo (.github/scripts/avisar.sh).
+# - Si sigue caído: comenta el issue y vuelve a avisar solo cada hora. No reinicia otra vez.
+# - Al volver: cierra el issue y avisa cuánto duró.
+# - "Run workflow" con simulacro=true: manda los dos avisos de prueba sin tocar nada.
 name: Uptime
 
 on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      simulacro:
+        description: "Simulacro: solo manda los avisos de prueba (no reinicia nada)"
+        type: boolean
+        default: false
 
 permissions:
   issues: write
@@ -16,50 +27,121 @@ concurrency:
   group: uptime
   cancel-in-progress: false
 
+env:
+  SITE: https://www.iaradio.online
+  META_WA_TOKEN: ${{ secrets.META_WA_TOKEN }}
+  IARADIO_WA_PHONE_NUMBER_ID: ${{ secrets.IARADIO_WA_PHONE_NUMBER_ID }}
+  ALERT_WHATSAPP: ${{ secrets.ALERT_WHATSAPP }}
+  RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+  ALERT_FROM_EMAIL: ${{ secrets.ALERT_FROM_EMAIL }}
+  ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Simulacro de avisos
+        if: inputs.simulacro
+        run: |
+          when=$(TZ=America/Mexico_City date '+%H:%M')
+          bash .github/scripts/avisar.sh "SIMULACRO: IaRadio caído" \
+            "SIMULACRO ($when): así te avisaría si IaRadio se cae. No pasó nada, todo sigue funcionando."
+          bash .github/scripts/avisar.sh "SIMULACRO: IaRadio volvió" \
+            "SIMULACRO ($when): y así te avisaría cuando vuelve a funcionar."
+
       - name: Revisar producción
         id: probe
+        if: ${{ !inputs.simulacro }}
         run: |
           fail=""
           for attempt in 1 2 3; do
             fail=""
-            ready=$(curl -s -o /tmp/ready.json -w '%{http_code}' -m 20 https://www.iaradio.online/health/ready || echo 000)
-            home=$(curl -s -o /dev/null -w '%{http_code}' -m 20 https://www.iaradio.online/ || echo 000)
+            ready=$(curl -s -o /tmp/ready.json -w '%{http_code}' -m 20 "$SITE/health/ready" || echo 000)
+            home=$(curl -s -o /dev/null -w '%{http_code}' -m 20 "$SITE/" || echo 000)
             [ "$ready" = "200" ] || fail="$fail /health/ready=$ready($(head -c 120 /tmp/ready.json 2>/dev/null))"
             [ "$home" = "200" ] || fail="$fail página=$home"
             [ -z "$fail" ] && break
             echo "Intento $attempt falló:$fail"
-            sleep 20
+            [ "$attempt" -lt 3 ] && sleep 60
           done
-          echo "fail=$fail" >> "$GITHUB_OUTPUT"
+          # Qué reiniciar: si lo único caído es la señal del worker, worker y beat
+          # (cualquiera de los dos la apaga); si no, la web.
+          failing=$(jq -r '(.failing // []) | join(",")' /tmp/ready.json 2>/dev/null || echo "")
+          service=adRadio
+          [ "$failing" = "worker" ] && [ "$home" = "200" ] && service="worker beat"
+          {
+            echo "fail=$fail"
+            echo "service=$service"
+          } >> "$GITHUB_OUTPUT"
 
-      - name: Abrir o actualizar aviso de caída
-        if: steps.probe.outputs.fail != ''
+      - name: Caída — reiniciar una vez y avisar
+        if: ${{ !inputs.simulacro && steps.probe.outputs.fail != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           FAIL: ${{ steps.probe.outputs.fail }}
+          SERVICE: ${{ steps.probe.outputs.service }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          n=$(gh issue list -R "$GITHUB_REPOSITORY" --label caida --state open --json number -q '.[0].number')
+          R="$GITHUB_REPOSITORY"
           when=$(TZ=America/Mexico_City date '+%Y-%m-%d %H:%M')
-          if [ -n "$n" ]; then
-            gh issue comment "$n" -R "$GITHUB_REPOSITORY" --body "Sigue caído ($when):$FAIL"
+          n=$(gh issue list -R "$R" --label caida --state open --json number -q '.[0].number')
+          if [ -z "$n" ]; then
+            gh label create caida -R "$R" --color B60205 --description "Producción caída (monitoreo)" 2>/dev/null || true
+            url=$(gh issue create -R "$R" --label caida --title "🚨 IaRadio caído" \
+              --body "El monitoreo detectó una falla a las $when (hora CDMX):$FAIL. Este aviso se cierra solo cuando vuelva.")
+            n=${url##*/}
+            # Reinicio automático: una sola vez por caída (la abre este mismo paso).
+            if [ -n "${RAILWAY_TOKEN:-}" ]; then
+              npm install -g @railway/cli >/dev/null 2>&1 || true
+              restart=""
+              for svc in $SERVICE; do
+                if railway restart -s "$svc" -y >/tmp/restart.log 2>&1; then
+                  restart="$restart Reinicié $svc una vez."
+                else
+                  restart="$restart Intenté reiniciar $svc y no se pudo ($(tail -c 150 /tmp/restart.log | tr '\n' ' '))."
+                fi
+              done
+              restart=${restart# }
+            else
+              restart="No reinicié nada (falta RAILWAY_TOKEN en GitHub)."
+            fi
+            gh issue comment "$n" -R "$R" --body "$restart"
+            bash .github/scripts/avisar.sh "🚨 IaRadio caído" \
+              "🚨 IaRadio está caído desde las $(TZ=America/Mexico_City date '+%H:%M'). Falla:$FAIL. $restart Te aviso cuando vuelva." \
+              && gh issue comment "$n" -R "$R" --body "<!-- aviso --> Aviso mandado ($when)."
           else
-            gh label create caida -R "$GITHUB_REPOSITORY" --color B60205 --description "Producción caída (monitoreo)" 2>/dev/null || true
-            gh issue create -R "$GITHUB_REPOSITORY" --label caida --title "🚨 IaRadio caído" \
-              --body "El monitoreo detectó una falla a las $when (hora CDMX):$FAIL. Revisa Railway y Neon. Este aviso se cierra solo cuando vuelva."
+            gh issue comment "$n" -R "$R" --body "Sigue caído ($when):$FAIL"
+            # Repetir el aviso solo si el último fue hace más de una hora.
+            last=$(gh api "repos/$R/issues/$n/comments" --paginate \
+              -q '[.[] | select(.body | startswith("<!-- aviso -->")) | .created_at] | last // empty' | tail -1)
+            opened=$(gh issue view "$n" -R "$R" --json createdAt -q .createdAt)
+            ref=${last:-$opened}
+            if [ $(( $(date +%s) - $(date -d "$ref" +%s) )) -ge 3600 ]; then
+              mins=$(( ($(date +%s) - $(date -d "$opened" +%s)) / 60 ))
+              bash .github/scripts/avisar.sh "🚨 IaRadio sigue caído" \
+                "🚨 IaRadio sigue caído (lleva $mins min). Falla:$FAIL. Revisa Railway y Neon." \
+                && gh issue comment "$n" -R "$R" --body "<!-- aviso --> Aviso repetido ($when)."
+            fi
           fi
           exit 1
 
-      - name: Cerrar aviso si ya volvió
-        if: steps.probe.outputs.fail == ''
+      - name: Volvió — cerrar y avisar
+        if: ${{ !inputs.simulacro && steps.probe.outputs.fail == '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          n=$(gh issue list -R "$GITHUB_REPOSITORY" --label caida --state open --json number -q '.[0].number')
+          R="$GITHUB_REPOSITORY"
+          n=$(gh issue list -R "$R" --label caida --state open --json number -q '.[0].number')
           if [ -n "$n" ]; then
-            gh issue close "$n" -R "$GITHUB_REPOSITORY" --comment "✅ Volvió a funcionar ($(TZ=America/Mexico_City date '+%Y-%m-%d %H:%M'))."
+            opened=$(gh issue view "$n" -R "$R" --json createdAt -q .createdAt)
+            mins=$(( ($(date +%s) - $(date -d "$opened" +%s)) / 60 ))
+            now=$(TZ=America/Mexico_City date '+%H:%M')
+            gh issue close "$n" -R "$R" --comment "✅ Volvió a funcionar ($now). Duró ~$mins min."
+            bash .github/scripts/avisar.sh "✅ IaRadio volvió" \
+              "✅ IaRadio volvió a funcionar a las $now. Estuvo caído unos $mins minutos." || true
           fi

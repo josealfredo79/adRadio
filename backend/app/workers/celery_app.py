@@ -3,6 +3,7 @@ Celery application configuration.
 """
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import worker_ready
 
 # Force model loading so SQLAlchemy mappers resolve all relationships (e.g. User → KnowledgeBase)
 import app.models  # noqa: F401
@@ -60,11 +61,16 @@ celery_app.conf.update(
         "app.workers.tasks.poll_meta_quality_ratings": {"queue": "campaigns"},
         "app.workers.tasks.send_owner_morning_digests": {"queue": "campaigns"},
         "app.workers.tasks.send_followups": {"queue": "campaigns"},
+        "app.workers.tasks.worker_heartbeat": {"queue": "campaigns"},
     },
 )
 
 # Celery Beat schedule
 celery_app.conf.beat_schedule = {
+    "worker-heartbeat": {
+        "task": "app.workers.tasks.worker_heartbeat",
+        "schedule": 300.0,  # every 5 min — /health/ready avisa si pasa de 15 (heartbeat.py)
+    },
     "check-scheduled-campaigns": {
         "task": "app.workers.tasks.check_scheduled_campaigns",
         "schedule": 300.0,  # every 5 minutes — sufficient for campaign scheduling
@@ -111,3 +117,17 @@ celery_app.conf.beat_schedule = {
         "schedule": 1800.0,  # every 30 minutes — catches YELLOW before Meta fully flags the number
     },
 }
+
+
+@worker_ready.connect
+def _heartbeat_on_start(**_):
+    """Al arrancar el worker (tras un despliegue) deja la señal de vida, para
+    que /health/ready no lo dé por caído mientras espera su primer turno."""
+    from app.services.heartbeat import record_sync
+
+    try:
+        record_sync(settings.REDIS_URL)
+    except Exception:  # sin Redis el worker tampoco sirve; no tumbar el arranque
+        import logging
+
+        logging.getLogger(__name__).warning("[HEARTBEAT] could not record on start", exc_info=True)
