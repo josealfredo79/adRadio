@@ -222,7 +222,7 @@ export function CampaignBuilderChat({ initial, onDone }: { initial?: BuilderStep
                   ? 'border-border text-muted-foreground'
                   : c.id === 'web' || c.id === 'ok'
                     ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'border-brand-500 text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-950/30'
+                    : 'border-brand-500 text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-950/30'
               }`}
             >
               {c.label}

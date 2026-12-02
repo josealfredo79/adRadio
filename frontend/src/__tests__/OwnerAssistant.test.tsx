@@ -64,6 +64,29 @@ describe('OwnerAssistant (bot flotante del panel)', () => {
     expect(screen.getByLabelText('Abrir asistente IaRadio')).toBeDefined()
   })
 
+  it('a promo shows the campaign chat with buttons, and a button continues the same draft', async () => {
+    const step = {
+      campaign_id: 'camp-1', step: 'format', text: '¿Cómo se lo mando?', input: null, preview: null, done: false,
+      choices: [{ id: 'f:text', label: 'Texto' }, { id: 'f:photo', label: 'Con foto' }, { id: 'f:audio', label: 'Audio de radio' }],
+    }
+    post.mockImplementation((url: string) => {
+      if (url === '/copilot/chat') {
+        return Promise.resolve({ data: { reply: step.text, actions: [{ tool: 'build_campaign', summary: step.text, data: { builder: step } }], pending_confirmation: null } })
+      }
+      return Promise.resolve({ data: { ...step, step: 'photo', text: '¿Tomas una foto?', choices: [{ id: 'p:none', label: 'Sin foto' }] } })
+    })
+    renderAt('/app/dashboard')
+    fireEvent.click(screen.getByLabelText('Abrir asistente IaRadio'))
+    fireEvent.change(screen.getByLabelText('Escribe lo que necesitas'), { target: { value: 'Manda una promo: cargador a $100' } })
+    fireEvent.click(screen.getByLabelText('Enviar'))
+    fireEvent.click(await screen.findByRole('button', { name: /Con foto/ }))
+    await screen.findByText('¿Tomas una foto?')
+    const builderCall = post.mock.calls.find((c) => c[0] === '/campaigns/builder')
+    expect(builderCall?.[1]).toMatchObject({ campaign_id: 'camp-1', choice: 'f:photo' })
+    // No volvió a empezar la promo por el chat del Copiloto.
+    expect(post.mock.calls.filter((c) => c[0] === '/copilot/chat')).toHaveLength(1)
+  })
+
   it('asking for the page opens the page builder and steps aside', async () => {
     post.mockResolvedValue({
       data: {

@@ -524,3 +524,21 @@ class TestGetPublicProductByAdvertiser:
                 assert exc_info.value.status_code == 404
         finally:
             await _cleanup([user_id, other_id])
+
+
+class TestSiteOnlyPromisesAppointmentsWhenGiven:
+    """La página no debe prometer "citas" a una tienda que no las da
+    (prueba en CityCell 2026-12-01: el texto fijo decía "precios, citas, pedidos")."""
+
+    @pytest.mark.asyncio
+    async def test_store_without_appointments_says_so(self):
+        store = await _seed_user(business_name="Cel", business_category="Tienda de celulares", slug="cel-sin-citas")
+        barber = await _seed_user(business_name="Barber", business_category="Barbería", slug="barber-con-citas")
+        try:
+            async with AsyncSessionLocal() as db:
+                out = await get_public_site(request=_request(), slug="cel-sin-citas", db=db)
+                out2 = await get_public_site(request=_request(), slug="barber-con-citas", db=db)
+            assert out["takes_appointments"] is False
+            assert out2["takes_appointments"] is True
+        finally:
+            await _cleanup([store, barber])

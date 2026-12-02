@@ -40,6 +40,8 @@ interface PublicSite {
   slug: string
   account_available: boolean
   paused?: boolean
+  // ¿Da citas? Sin citas, los textos de la página no las prometen.
+  takes_appointments?: boolean
 }
 
 // El agente 3D (la mascota robot que habla) — se descarga aparte, solo aquí.
@@ -470,7 +472,7 @@ export default function PublicSitePage() {
                         <h2 className="text-3xl font-medium sm:text-4xl" style={{ fontFamily: SITE_SERIF }}>Conoce a {site.business_name}</h2>
                         <p className="mt-4 whitespace-pre-line text-[17px] leading-relaxed" style={{ color: theme.muted }}>
                           {site.site_about ||
-                            `Bienvenido a ${site.business_name}${site.city ? `, en ${site.city}` : ''}. Pregúntale a ${site.agent} lo que necesites: precios, disponibilidad, citas o pedidos. Te responde al instante.`}
+                            `Bienvenido a ${site.business_name}${site.city ? `, en ${site.city}` : ''}. Pregúntale a ${site.agent} lo que necesites: ${site.takes_appointments === false ? 'precios, disponibilidad o pedidos' : 'precios, disponibilidad, citas o pedidos'}. Te responde al instante.`}
                         </p>
                         <div id="horario" className="psite-anchor mt-8">
                           <BusinessHoursCard hours={site.business_hours} color={site.color} theme={theme} />
@@ -491,7 +493,7 @@ export default function PublicSitePage() {
               <img src={heroPhotos[heroPhotos.length > 2 ? 2 : 0]} alt="" loading="lazy" className="absolute inset-0 -z-20 h-full w-full object-cover" />
               <div className="absolute inset-0 -z-10" style={{ background: `linear-gradient(135deg, ${site.color}e6, rgba(0,0,0,.72))` }} />
               <p className="text-3xl font-medium sm:text-4xl" style={{ fontFamily: SITE_SERIF }}>¿Listo para escribirnos?</p>
-              <p className="mx-auto mt-3 max-w-md text-white/85">Un mensaje y {site.agent} te responde al instante: precios, citas, pedidos.</p>
+              <p className="mx-auto mt-3 max-w-md text-white/85">Un mensaje y {site.agent} te responde al instante: {site.takes_appointments === false ? 'precios y pedidos' : 'precios, citas, pedidos'}.</p>
               <button
                 type="button"
                 onClick={openChat}

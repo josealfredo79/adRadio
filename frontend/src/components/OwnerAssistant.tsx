@@ -12,9 +12,15 @@ import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession
 import { useSpeaker } from '@/lib/useSpeaker'
 import SetupGuide, { type SetupChecklist, type SetupShare } from '@/components/SetupGuide'
 import ShareCard from '@/components/ShareCard'
+import type { BuilderStep } from '@/pages/campaigns/components/CampaignBuilderChat'
 
 // three.js solo se baja cuando el dueño usa la voz.
 const Mascot3D = lazy(() => import('@/components/Mascot3D'))
+// "Manda una promo de…": la misma plática con botones de Campañas (la página
+// /app/copilot ya la pintaba; aquí salía solo el texto y no se podía avanzar).
+const CampaignBuilderChat = lazy(() =>
+  import('@/pages/campaigns/components/CampaignBuilderChat').then((m) => ({ default: m.CampaignBuilderChat })),
+)
 
 // El asistente del dueño flotando en todo el panel, con la cara del chat de
 // /sitio/iaradio pero conectado al Copiloto: lee Y escribe datos (productos,
@@ -377,6 +383,16 @@ export default function OwnerAssistant() {
             )}
 
             {shown.map((msg, i) => {
+              const builder = (msg.actions?.find((a) => a.tool === 'build_campaign')?.data as { builder?: BuilderStep } | undefined)?.builder
+              if (builder && msg.role === 'assistant') {
+                return (
+                  <div key={msg.id} className="dark mt-2.5 w-full rounded-2xl border border-white/10 bg-[#151926] p-2.5 text-foreground" data-testid="builder-in-assistant">
+                    <Suspense fallback={<p className="text-sm opacity-70">{msg.content}</p>}>
+                      <CampaignBuilderChat initial={builder} />
+                    </Suspense>
+                  </div>
+                )
+              }
               const mine = msg.role === 'user'
               const first = i === 0 || shown[i - 1].role !== msg.role
               const fill = mine ? PAL.outgoing : PAL.incoming

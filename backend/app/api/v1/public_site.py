@@ -29,7 +29,7 @@ from app.models.order_item import OrderItem
 from app.models.product import Product
 from app.models.user import User
 from app.services.availability_service import DEFAULT_BUSINESS_HOURS
-from app.services.chat_quick_asks import chat_quick_asks_for
+from app.services.chat_quick_asks import chat_quick_asks_for, takes_appointments
 from app.services.landing_sections import DEFAULT_LANDING_SECTIONS
 from app.services.trial_lifecycle import is_paused
 
@@ -79,6 +79,8 @@ async def get_public_site(request: Request, slug: str, db: AsyncSession = Depend
         # Registro con código (/q/{slug}) encendido: el chat ofrece "Hazte cliente".
         "account_available": settings.CUSTOMER_ACCOUNT_ENABLED,
         "quick_asks": await chat_quick_asks_for(db, user),
+        # Los textos de la página solo prometen "citas" si el negocio las da.
+        "takes_appointments": await takes_appointments(db, user),
         # Prueba vencida sin pagar: la página muestra solo lo básico.
         "paused": is_paused(user),
     }
