@@ -71,6 +71,12 @@ async def _reset_async_singletons():
             redis_module._redis_pool = None
     except Exception:
         logger.debug("Redis pool reset failed during test reset", exc_info=True)
+    # Llaves marcadas como muertas (llm_client) no deben pasar de una prueba a otra.
+    try:
+        from app.services import llm_client
+        llm_client._dead_keys.clear()
+    except Exception:
+        logger.debug("LLM dead-key reset failed during test reset", exc_info=True)
     # Rate-limit counters (e.g. register's 3/minute) would otherwise carry over
     # between tests that all come from the same test-client IP.
     try:

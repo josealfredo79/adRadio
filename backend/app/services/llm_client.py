@@ -16,12 +16,13 @@ Anthropic es el respaldo pagado final y confiable.
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import anthropic
-from openai import APIConnectionError, AsyncOpenAI
+from openai import APIConnectionError, AsyncOpenAI, AuthenticationError
 
 from app.config import settings
 
@@ -50,6 +51,28 @@ def _get_anthropic_client() -> anthropic.AsyncAnthropic:
     if _anthropic_client is None:
         _anthropic_client = anthropic.AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY, max_retries=1)
     return _anthropic_client
+
+
+async def close_clients() -> None:
+    """Cierra y olvida los clientes de IA guardados.
+
+    El worker de Celery corre cada tarea en un event loop nuevo
+    (run_async → asyncio.run). Un cliente guardado de una tarea anterior trae
+    conexiones abiertas en un loop que ya se cerró, y la siguiente tarea
+    fallaba con "Connection error." en Groq, Cloudflare y Gemini a la vez
+    (visto 2026-12-02; en la web nunca, porque ahí el loop vive siempre).
+    run_async lo llama al terminar cada tarea."""
+    global _anthropic_client
+    clients: list = list(_openai_clients.values())
+    _openai_clients.clear()
+    if _anthropic_client is not None:
+        clients.append(_anthropic_client)
+        _anthropic_client = None
+    for c in clients:
+        try:
+            await c.close()
+        except Exception:
+            logger.debug("[LLM] closing a client failed", exc_info=True)
 
 
 def _client(name: str, api_key: str, base_url: str) -> AsyncOpenAI:
@@ -125,10 +148,40 @@ async def _openai_compatible_completion(
     return text
 
 
+# Llave muerta (401: borrada, cuenta sin saldo o "User not found"): no sirve
+# reintentarla en cada mensaje. Se deja de intentar unas horas, por proceso
+# (web y worker lo aprenden cada uno en su primer intento). Pasó 2026-12-02
+# con OpenRouter y Anthropic: dos llamadas perdidas en cada respuesta.
+DEAD_KEY_PAUSE_SECONDS = 6 * 3600
+_dead_keys: dict[str, tuple[float, Exception]] = {}
+
+
+def _dead_key(name: str) -> Exception | None:
+    """El error de la llave de `name` si está en pausa; None si se puede usar."""
+    entry = _dead_keys.get(name)
+    if entry is None:
+        return None
+    until, error = entry
+    if time.monotonic() >= until:
+        del _dead_keys[name]
+        return None
+    return error
+
+
+def _note_dead_key(name: str, e: Exception) -> None:
+    if not isinstance(e, (AuthenticationError, anthropic.AuthenticationError)):
+        return
+    if _dead_key(name) is None:
+        logger.error("[LLM] %s: llave inválida, se deja de intentar %d h (cámbiala en Railway): %s",
+                     name, DEAD_KEY_PAUSE_SECONDS // 3600, e)
+    _dead_keys[name] = (time.monotonic() + DEAD_KEY_PAUSE_SECONDS, e)
+
+
 def _provider_down(e: Exception) -> bool:
-    """Sin conexión o se atoró: los demás modelos del mismo proveedor van al
-    mismo servidor, así que se pasa directo al siguiente proveedor."""
-    return isinstance(e, (APIConnectionError, TimeoutError))
+    """Sin conexión, se atoró o la llave no sirve: los demás modelos del mismo
+    proveedor van al mismo servidor con la misma llave, así que se pasa
+    directo al siguiente proveedor."""
+    return isinstance(e, (APIConnectionError, TimeoutError, AuthenticationError))
 
 
 def free_chain(judge: bool = False, economy: bool = False) -> list[tuple[str, Callable[[], bool], Callable]]:
@@ -201,21 +254,28 @@ async def chat_completion(
     """
     if not force_anthropic:
         for name, configured, call in free_chain(judge=judge, economy=economy):
-            if not configured():
+            if not configured() or _dead_key(name):
                 continue
             try:
                 return await call(messages, system, max_tokens, temperature)
             except Exception as e:
                 logger.warning("[LLM] %s falló, probando siguiente proveedor: %s", name, e)
+                _note_dead_key(name, e)
 
-    response = await _get_anthropic_client().messages.create(
-        model=anthropic_model or settings.ANTHROPIC_MODEL,
-        max_tokens=max_tokens,
-        temperature=temperature,
-        system=system or anthropic.NOT_GIVEN,
-        messages=messages,
-        timeout=_timeout(max_tokens, 25.0),
-    )
+    if dead := _dead_key("Anthropic"):
+        raise dead.with_traceback(None)  # mismo error que daría llamarla, sin esperar a la red
+    try:
+        response = await _get_anthropic_client().messages.create(
+            model=anthropic_model or settings.ANTHROPIC_MODEL,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system=system or anthropic.NOT_GIVEN,
+            messages=messages,
+            timeout=_timeout(max_tokens, 25.0),
+        )
+    except Exception as e:
+        _note_dead_key("Anthropic", e)
+        raise
     text = "".join(b.text for b in response.content if isinstance(getattr(b, "text", None), str)).strip()
     if not text:
         raise EmptyReply(anthropic_model or settings.ANTHROPIC_MODEL)
@@ -370,7 +430,7 @@ async def tool_completion(
     tope de tiempo)."""
     providers = sorted(_free_providers(), key=lambda p: p[0] != _TOOLS_FIRST)
     for name, configured, get_client, models in providers:
-        if name in _NO_TOOLS or not configured():
+        if name in _NO_TOOLS or not configured() or _dead_key(name):
             continue
         for model in models():
             try:
@@ -380,6 +440,7 @@ async def tool_completion(
                 return reply
             except Exception as e:
                 logger.warning("[LLM] %s (%s) con herramientas falló, probando siguiente: %s", name, model, e)
+                _note_dead_key(name, e)
                 if _provider_down(e):
                     break
 
@@ -390,18 +451,24 @@ async def tool_completion(
     if anthropic_client is None:
         # Con cliente propio, su tope de tiempo es el del cliente.
         extra["timeout"] = _timeout(max_tokens, 25.0)
-    response = await (anthropic_client or _get_anthropic_client()).messages.create(
-        model=anthropic_model or settings.ANTHROPIC_MODEL,
-        max_tokens=max_tokens,
-        temperature=temperature,
-        system=system or anthropic.NOT_GIVEN,
-        tools=cached_tools,
-        messages=_for_anthropic(messages),
-        # Además cachea hasta el último mensaje: las vueltas siguientes del
-        # mismo turno reusan instrucciones e historial.
-        cache_control={"type": "ephemeral"},
-        **extra,
-    )
+    if dead := _dead_key("Anthropic"):
+        raise dead.with_traceback(None)
+    try:
+        response = await (anthropic_client or _get_anthropic_client()).messages.create(
+            model=anthropic_model or settings.ANTHROPIC_MODEL,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system=system or anthropic.NOT_GIVEN,
+            tools=cached_tools,
+            messages=_for_anthropic(messages),
+            # Además cachea hasta el último mensaje: las vueltas siguientes del
+            # mismo turno reusan instrucciones e historial.
+            cache_control={"type": "ephemeral"},
+            **extra,
+        )
+    except Exception as e:
+        _note_dead_key("Anthropic", e)
+        raise
     content: list[dict] = []
     calls: list[ToolCall] = []
     for b in response.content:

@@ -30,7 +30,10 @@ def run_async(coro):
             return await coro
         finally:
             from app.database import _get_celery_engine
+            from app.services.llm_client import close_clients
             await _get_celery_engine().dispose()
+            # Los clientes de IA también quedan atados a este loop, que se cierra ya.
+            await close_clients()
     return asyncio.run(_wrapped())
 
 
