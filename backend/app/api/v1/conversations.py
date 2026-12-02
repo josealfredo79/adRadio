@@ -193,6 +193,43 @@ async def conversation_events(current_user: User = Depends(get_current_user_sse)
     )
 
 
+async def _with_delivery(db: AsyncSession, advertiser_id, contact_id, turns: list[dict]) -> list[dict]:
+    """Le pone a cada respuesta por WhatsApp su estado de Meta (enviado,
+    entregado, leído, no se entregó), como las palomitas de WhatsApp.
+
+    La plática (conv.messages) no guarda el id del mensaje; el estado vive en
+    la tabla messages. Se emparejan por texto de la más nueva a la más vieja:
+    cada fila se usa una sola vez, así dos "Gracias" iguales no comparten
+    estado."""
+    rows = (await db.execute(
+        select(Message.content, Message.status)
+        .where(
+            Message.advertiser_id == advertiser_id,
+            Message.contact_id == contact_id,
+            Message.direction == "outbound",
+            Message.channel.is_(None),
+        )
+        .order_by(Message.created_at.desc())
+        .limit(200)
+    )).all()
+    pool: dict[str, list[str]] = {}
+    for content, status in rows:
+        pool.setdefault(content, []).append(status)
+
+    out: list[dict] = []
+    for turn in reversed(turns):
+        if (
+            isinstance(turn, dict)
+            and turn.get("role") == "assistant"
+            and not turn.get("channel")
+            and pool.get(turn.get("content"))
+        ):
+            turn = {**turn, "delivery": pool[turn["content"]].pop(0)}
+        out.append(turn)
+    out.reverse()
+    return out
+
+
 @router.get("/{conversation_id}")
 async def get_conversation(
     conversation_id: uuid.UUID,
@@ -230,13 +267,17 @@ async def get_conversation(
         if offer:
             active_closer_offer = {"code": offer.code, "expires_at": offer.expires_at}
 
+    messages = conv.messages or []
+    if contact:
+        messages = await _with_delivery(db, current_user.id, contact.id, messages)
+
     return {
         "id": str(conv.id),
         "status": conv.status,
         "lead_score": conv.lead_score,
         "tags": conv.tags,
         "last_activity": conv.last_activity,
-        "messages": conv.messages,
+        "messages": messages,
         "active_closer_offer": active_closer_offer,
         "contact": {
             "id": str(contact.id) if contact else None,

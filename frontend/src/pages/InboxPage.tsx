@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api, { getAccessToken } from '@/lib/api'
-import { MessageSquare, User, Clock, Flame, Thermometer, Snowflake, CheckCircle, X, FileText, Search, Send, Bot, BotOff, Globe } from 'lucide-react'
+import { MessageSquare, User, Clock, Flame, Thermometer, Snowflake, CheckCircle, X, FileText, Search, Send, Bot, BotOff, Globe, Check, CheckCheck, AlertCircle } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import SEO from '@/components/SEO'
@@ -70,8 +70,37 @@ interface ConvSummary {
 interface ConvDetail extends ConvSummary {
   // channel "web" = chat del portal del cliente; sender "owner" = tú desde aquí.
   // unanswered: "??" que el bot dejó pasar a propósito (ya venía contestando).
-  messages: { role: string; content: string; channel?: string; sender?: string; unanswered?: boolean }[]
+  // delivery: lo que Meta reportó de una respuesta por WhatsApp (las palomitas).
+  messages: {
+    role: string
+    content: string
+    channel?: string
+    sender?: string
+    unanswered?: boolean
+    delivery?: 'queued' | 'sent' | 'delivered' | 'read' | 'failed'
+  }[]
   active_closer_offer: { code: string; expires_at: string } | null
+}
+
+// Las palomitas de WhatsApp, con palabra para que no haya que adivinar.
+const DELIVERY = {
+  queued: { icon: Clock, label: 'Enviando…', color: 'text-gray-400' },
+  sent: { icon: Check, label: 'Enviado', color: 'text-gray-400' },
+  delivered: { icon: CheckCheck, label: 'Entregado', color: 'text-gray-400' },
+  read: { icon: CheckCheck, label: 'Leído', color: 'text-sky-500' },
+  failed: { icon: AlertCircle, label: 'No le llegó', color: 'text-red-500' },
+}
+
+function DeliveryTicks({ status }: { status: keyof typeof DELIVERY }) {
+  const d = DELIVERY[status]
+  if (!d) return null
+  const Icon = d.icon
+  return (
+    <p className={cn('mt-0.5 flex items-center gap-1 text-[11px]', d.color)} title={`WhatsApp: ${d.label}`}>
+      <Icon className="h-3.5 w-3.5" />
+      {d.label}
+    </p>
+  )
 }
 
 const LEAD_ICON = {
@@ -474,6 +503,7 @@ export default function InboxPage() {
                       >
                         <MediaMessage content={msg.content} />
                       </div>
+                      {msg.delivery && <DeliveryTicks status={msg.delivery} />}
                     </div>
                   </div>
                 ))
