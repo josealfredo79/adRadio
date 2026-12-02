@@ -74,3 +74,9 @@ cloudflared/credentials.json
 # Documentos y metadatos de Windows (el repo es público)
 docs/*.docx
 *:Zone.Identifier
+
+# Datos de clientes y respaldos de la base: nunca al repo (es público).
+*.csv
+*.sql
+*.dump
+backups/
