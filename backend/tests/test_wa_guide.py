@@ -367,3 +367,54 @@ class TestMoneyReviewFindings:
             assert "Meta desconectó tu WhatsApp" in notify.call_args.args[1]
         finally:
             await _cleanup(uid)
+
+
+class TestCopilotOpensGuide:
+    """Casos 14-16: el Copiloto abre la guía de la mascota."""
+
+    def _user(self, **kw):
+        base = {"email": "a@x.mx", "role": "admin", "meta_connection_status": "not_connected"}
+        base.update(kw)
+        return User(**base)
+
+    async def _chat(self, user, message, channel="panel"):
+        from app.services import copilot_service
+
+        llm = AsyncMock(side_effect=AssertionError("no debía llamar a la IA"))
+        with patch.object(copilot_service, "_over_daily_limit", AsyncMock(return_value=False)), \
+                patch.object(copilot_service.llm_client, "tool_completion", llm):
+            try:
+                return await copilot_service.handle_chat(None, user, message, [], channel=channel), llm
+            except AssertionError:
+                return None, llm
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("msg", [
+        "¿Cómo conecto mi WhatsApp?", "quiero que el bot conteste en mi wasap",
+        "ayúdame a vincular mi whats", "Quiero conectar mi WhatsApp",
+    ])
+    async def test_caso14_panel_and_voice_open_the_guide_without_ai(self, msg):
+        for channel in ("panel", "voz"):
+            result, llm = await self._chat(self._user(), msg, channel)
+            assert result is not None, msg
+            llm.assert_not_awaited()
+            assert result["actions"][0]["tool"] == "open_whatsapp_guide"
+            assert "te guía paso a paso" in result["reply"]
+
+    @pytest.mark.asyncio
+    async def test_caso15_by_whatsapp_sends_the_link(self):
+        result, llm = await self._chat(self._user(), "¿cómo conecto mi whatsapp?", "whatsapp")
+        llm.assert_not_awaited()
+        assert result["actions"] == []
+        assert "/app/settings?guia=whatsapp#whatsapp" in result["reply"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("user_kw,msg", [
+        ({"role": "advertiser"}, "¿Cómo conecto mi WhatsApp?"),  # fuera del piloto
+        ({"meta_connection_status": "connected"}, "¿Cómo conecto mi WhatsApp?"),  # ya conectado
+        ({}, "¿Cuántos clientes me escribieron por WhatsApp?"),  # pidió otra cosa
+        ({}, "Agrega un producto: funda de $150"),
+    ])
+    async def test_caso16_otherwise_the_ai_answers_as_always(self, user_kw, msg):
+        _result, llm = await self._chat(self._user(**user_kw), msg)
+        llm.assert_awaited()  # se fue a la IA como siempre

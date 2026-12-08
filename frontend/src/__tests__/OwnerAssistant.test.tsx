@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import OwnerAssistant from '@/components/OwnerAssistant'
@@ -25,6 +25,11 @@ const PENDING = {
   pending_confirmation: { confirmation_id: 'tok-1', tool: 'create_product', summary: 'Agregar "Tinte" al catálogo a $450.' },
 }
 
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation()
+  return <span data-testid="location">{pathname + search + hash}</span>
+}
+
 function BuilderProbe() {
   return <span>{useCopilot().pageBuilderOpen ? 'armador abierto' : 'armador cerrado'}</span>
 }
@@ -37,6 +42,7 @@ function renderAt(path: string) {
         <CopilotProvider>
           <OwnerAssistant />
           <BuilderProbe />
+          <LocationProbe />
         </CopilotProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -101,6 +107,45 @@ describe('OwnerAssistant (bot flotante del panel)', () => {
     fireEvent.click(screen.getByLabelText('Enviar'))
     await screen.findByText('armador abierto')
     expect(screen.queryByLabelText('Asistente IaRadio')).toBeNull()
+  })
+
+  it('whatsapp guía caso 14: "quiero conectar mi WhatsApp" closes the chat and opens the mascot guide', async () => {
+    post.mockResolvedValue({
+      data: {
+        reply: '¡Claro! Te abro tu asistente para conectar tu WhatsApp.',
+        actions: [{ tool: 'open_whatsapp_guide', summary: 'Abrí la guía para conectar tu WhatsApp.', data: {} }],
+        pending_confirmation: null,
+      },
+    })
+    renderAt('/app/dashboard')
+    fireEvent.click(screen.getByLabelText('Abrir asistente IaRadio'))
+    fireEvent.change(screen.getByLabelText('Escribe lo que necesitas'), { target: { value: '¿cómo conecto mi WhatsApp?' } })
+    fireEvent.click(screen.getByLabelText('Enviar'))
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings?guia=whatsapp#whatsapp'))
+    expect(screen.queryByLabelText('Asistente IaRadio')).toBeNull()
+  })
+
+  it('whatsapp guía caso 14: quick button "Conectar mi WhatsApp" only when the guide is available and not connected', async () => {
+    get.mockImplementation((url: string) => Promise.resolve({ data:
+      url === '/me/whatsapp-embedded-config' ? { enabled: true }
+        : url === '/me/whatsapp-connection' ? { status: 'not_connected' }
+          : { role: 'advertiser', slug: 'barberia' } }))
+    post.mockResolvedValue({ data: { reply: 'ok', actions: [], pending_confirmation: null } })
+    const { unmount } = renderAt('/app/dashboard')
+    fireEvent.click(screen.getByLabelText('Abrir asistente IaRadio'))
+    fireEvent.click(await screen.findByRole('button', { name: /Conectar mi WhatsApp/ }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/copilot/chat', expect.objectContaining({ message: 'Quiero conectar mi WhatsApp' }), expect.anything()))
+    unmount()
+    sessionStorage.clear() // la plática anterior escondería los botones rápidos
+
+    get.mockImplementation((url: string) => Promise.resolve({ data:
+      url === '/me/whatsapp-embedded-config' ? { enabled: true }
+        : url === '/me/whatsapp-connection' ? { status: 'connected' }
+          : { role: 'advertiser', slug: 'barberia' } }))
+    renderAt('/app/dashboard')
+    fireEvent.click(screen.getByLabelText('Abrir asistente IaRadio'))
+    await screen.findByText(/Prueba mi bot/)
+    expect(screen.queryByRole('button', { name: /Conectar mi WhatsApp/ })).toBeNull()
   })
 
   it('a published page only reopens the builder when the owner wants to edit it', async () => {

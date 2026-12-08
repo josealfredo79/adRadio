@@ -1128,6 +1128,13 @@ async def handle_chat(
     if await _over_daily_limit(user):
         return {"reply": DAILY_LIMIT_REPLY, "actions": [], "pending_confirmation": None}
 
+    # "¿Cómo conecto mi WhatsApp?": se abre la guía de la mascota (textos fijos).
+    from app.services.wa_guide_service import copilot_reply
+
+    guide = copilot_reply(user, message, channel)
+    if guide is not None:
+        return guide
+
     system = _build_system_prompt(user, channel)
 
     messages: list[dict] = [

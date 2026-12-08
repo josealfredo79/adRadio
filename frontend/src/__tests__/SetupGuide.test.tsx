@@ -72,7 +72,7 @@ describe('casos 1 a 3: se abre solo mientras falte algo', () => {
     fireEvent.click(screen.getByLabelText('Cerrar asistente'))
     first.unmount()
     renderPanel()
-    await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === '/copilot/setup-checklist')).toHaveLength(2))
     expect(screen.queryByLabelText('Asistente IaRadio')).toBeNull()
     expect(screen.getByLabelText('Abrir asistente IaRadio')).toBeDefined()
   })

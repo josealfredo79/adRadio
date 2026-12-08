@@ -132,6 +132,16 @@ describe('WhatsappGuide', () => {
     expect(screen.getByText(/Detalle: Meta reportó un error: X/)).toBeDefined()
   })
 
+  it('caso 17: "No sé cuál tengo" explains how to tell them apart by the icon and leads to the right path', async () => {
+    renderGuide()
+    tap(/No sé cuál tengo/)
+    expect(speak).toHaveBeenLastCalledWith(GUIDE.whichApp.say)
+    expect(screen.getByText(/letra B → WhatsApp Business/)).toBeDefined()
+    expect(screen.getByText(/teléfono → WhatsApp normal/)).toBeDefined()
+    tap(/WhatsApp Business/)
+    expect(screen.getByText(GUIDE.bizAge.say)).toBeDefined()
+  })
+
   it('caso 6: normal WhatsApp → 4 steps to switch without losing chats; "Ya lo hice" saves the date', async () => {
     renderGuide()
     tap(/WhatsApp normal/)

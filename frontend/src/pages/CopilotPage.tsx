@@ -38,6 +38,7 @@ const LAUNCHABLE_STATUSES = new Set(['draft', 'scheduled', 'paused'])
 // (esas páginas no soportan abrir un id por URL todavía) sino a la sección
 // correcta, que es lo que de verdad cierra el puente chat ↔ dashboard.
 const TOOL_ROUTES: Record<string, { path: string; label: string }> = {
+  open_whatsapp_guide: { path: '/app/settings?guia=whatsapp#whatsapp', label: 'Abrir mi asistente para conectar WhatsApp' },
   list_contacts: { path: '/app/contacts', label: 'Ver en Contactos' },
   create_contact: { path: '/app/contacts', label: 'Ver en Contactos' },
   list_campaigns: { path: '/app/campaigns', label: 'Ver en Campañas' },

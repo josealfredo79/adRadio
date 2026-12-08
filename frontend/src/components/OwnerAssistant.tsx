@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, CheckCheck, Mic, Send, Square, Volume2, VolumeX, X } from 'lucide-react'
 import api, { getApiError } from '@/lib/api'
@@ -38,6 +38,10 @@ const GUIDE_CLOSED_KEY = 'iaradio_setup_guide_closed'
 const today = () => new Date().toLocaleDateString('sv-SE')
 const READY_TEXT = '🎉 ¡Tu negocio está listo! Compártelo para que tus clientes te escriban:'
 
+// Spec 2026-12-08-conectar-whatsapp-guiado: el Copiloto abre la guía de la mascota.
+const WHATSAPP_GUIDE_PATH = '/app/settings?guia=whatsapp#whatsapp'
+const WHATSAPP_ASK = { icon: '📲', label: 'Conectar mi WhatsApp', text: 'Quiero conectar mi WhatsApp' }
+
 const QUICK_ASKS = [
   { icon: '✨', label: '¿Mi bot ya está listo?', text: '¿Mi bot ya está listo? ¿Qué le falta?' },
   { icon: '🧪', label: 'Prueba mi bot', text: 'Prueba mi bot: ¿qué horario tienen?' },
@@ -59,6 +63,7 @@ function speakable(text: string): string {
 
 export default function OwnerAssistant() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const { user, setUser } = useAuth()
   const qc = useQueryClient()
   const { messages, setMessages, pendingConfirmation, setPendingConfirmation, assistantOpen: open, setAssistantOpen: setOpen, setPageBuilderOpen } = useCopilot()
@@ -78,6 +83,19 @@ export default function OwnerAssistant() {
   const [voiceMode, setVoiceMode] = useState(false)
 
   const isOwner = user?.role === 'advertiser'
+  // Botón rápido "Conectar mi WhatsApp": solo si su cuenta ya tiene la guía y no ha conectado.
+  const { data: waConfig } = useQuery<{ enabled: boolean }>({
+    queryKey: ['whatsapp-embedded-config'],
+    queryFn: () => api.get('/me/whatsapp-embedded-config').then((r) => r.data),
+    enabled: isOwner,
+    staleTime: 60_000,
+  })
+  const { data: waConn } = useQuery<{ status: string }>({
+    queryKey: ['whatsapp-connection'],
+    queryFn: () => api.get('/me/whatsapp-connection').then((r) => r.data),
+    enabled: isOwner && !!waConfig?.enabled,
+  })
+  const quickAsks = waConfig?.enabled && waConn && waConn.status !== 'connected' ? [WHATSAPP_ASK, ...QUICK_ASKS] : QUICK_ASKS
   const { data: setupData } = useQuery<SetupChecklist>({
     queryKey: ['setup-checklist'],
     queryFn: () => api.get('/copilot/setup-checklist').then((r) => r.data),
@@ -170,6 +188,14 @@ export default function OwnerAssistant() {
       setVoiceMode(false)
       setOpen(false)
       setPageBuilderOpen(true)
+    }
+    // "Quiero conectar mi WhatsApp": la mascota de la guía toma el relevo.
+    if (data.actions?.some((a) => a.tool === 'open_whatsapp_guide')) {
+      speaker.stop()
+      setVoiceMode(false)
+      setOpen(false)
+      navigate(WHATSAPP_GUIDE_PATH)
+      return
     }
     // Si algo se guardó, que lo que ya está en pantalla (catálogo, horario…) se actualice.
     if (data.actions?.length) {
@@ -365,7 +391,7 @@ export default function OwnerAssistant() {
                   cambio tu horario, creo cupones… Antes de guardar algo, te pregunto.
                 </p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  {QUICK_ASKS.map((q) => (
+                  {quickAsks.map((q) => (
                     <button
                       key={q.label}
                       type="button"

@@ -65,6 +65,17 @@ Meta no hace nada de esto: es lo que nos diferencia.
 12. Si el dueño no está en el piloto, entonces ve todo como hoy (el botón "Quiero conectar mi WhatsApp" que pide ayuda)
     y no recibe ninguno de estos avisos. — prueba: `test_caso12_non_pilot_gets_no_notices_nor_cards`, `test_caso12_tester_email_is_pilot`, `test_caso12_app_started_refused_outside_pilot`, `caso 12` (tarjeta y botón) ✅
 13. Ningún negocio recibe más de un aviso de cada tipo por semana, aunque la tarea corra varias veces. — prueba: `test_caso13_same_notice_twice_in_a_week_goes_once`, y la repetición dentro de `test_caso9_…` ✅
+14. Si el dueño le pide al Copiloto conectar su WhatsApp (escrito o por voz: "¿cómo conecto mi WhatsApp?", "que el bot
+    conteste en mi wasap"), entonces el Copiloto contesta con texto fijo (sin IA), se cierra y abre la guía de la mascota;
+    y si su cuenta tiene la guía y no ha conectado, el Copiloto muestra el botón rápido "📲 Conectar mi WhatsApp". —
+    prueba: `test_caso14_panel_and_voice_open_the_guide_without_ai`, `whatsapp guía caso 14: …` (OwnerAssistant.test.tsx, 2) ✅
+15. Si se lo pide al Copiloto por WhatsApp, entonces le contesta con la liga que abre la guía. — prueba:
+    `test_caso15_by_whatsapp_sends_the_link` ✅
+16. Si no es del piloto, ya está conectado o pidió otra cosa ("¿cuántos clientes me escribieron por WhatsApp?"), entonces
+    el Copiloto contesta con la IA como siempre. — prueba: `test_caso16_otherwise_the_ai_answers_as_always` ✅
+17. Si en la guía toca "No sé cuál tengo", entonces la mascota le explica cómo distinguirlos por el ícono (globito con B =
+    Business; con teléfono = normal; nunca ha tenido WhatsApp = chip nuevo) y le deja elegir. — prueba: `caso 17: "No sé
+    cuál tengo"…` ✅
 
 ## Fuera de alcance
 - Número de IaRadio compartido (opción A): en pausa.

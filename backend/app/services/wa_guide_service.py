@@ -11,6 +11,7 @@ y en el panel. Solo para el piloto, y nunca más de un aviso de cada tipo por
 semana (candado en Redis).
 """
 import logging
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import or_, select
@@ -234,3 +235,44 @@ async def send_daily_notices(db: AsyncSession, today: date | None = None) -> dic
     if any(sent.values()):
         logger.info("[WA-GUIDE] avisos del día: %s", sent)
     return sent
+
+
+# ─── El Copiloto abre la guía (spec 2026-12-08, casos 14-16) ────────────────
+_WA_WORDS = ("whatsapp", "whats app", "wasap", "guasap", "watsap", "whats", "wpp")
+_CONNECT_WORDS = (
+    "conect", "vincul", "ligar", "enlaz", "activ", "instal",
+    "conteste en mi", "responda en mi", "conteste por mi", "responda por mi", "bot en mi",
+)
+GUIDE_PATH = "/app/settings?guia=whatsapp#whatsapp"
+
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFD", (text or "").lower())
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+
+
+def wants_guide(message: str) -> bool:
+    """¿El dueño pide conectar su WhatsApp? ("¿cómo conecto mi WhatsApp?",
+    "quiero que el bot conteste en mi wasap"…)."""
+    t = _plain(message)
+    return any(w in t for w in _WA_WORDS) and any(c in t for c in _CONNECT_WORDS)
+
+
+def copilot_reply(user: User, message: str, channel: str = "panel") -> dict | None:
+    """Respuesta fija del Copiloto que abre la guía de la mascota, sin pasar por la
+    IA (no puede inventar pasos de Meta ni gasta). None = que conteste la IA como
+    siempre (no es del piloto, ya está conectado, o pidió otra cosa)."""
+    if not wants_guide(message) or not pilot_enabled(user) or user.meta_connection_status == "connected":
+        return None
+    if channel == "whatsapp":
+        return {
+            "reply": "¡Claro! Te guío paso a paso para conectar tu WhatsApp. Entra aquí y tu asistente "
+                     f"te lo explica en voz alta: {guide_url()}",
+            "actions": [], "pending_confirmation": None,
+        }
+    return {
+        "reply": "¡Claro! Te abro tu asistente para conectar tu WhatsApp: te guía paso a paso, en voz alta.",
+        # El panel abre GUIDE_PATH (OwnerAssistant y CopilotPage lo conocen).
+        "actions": [{"tool": "open_whatsapp_guide", "summary": "Abrí la guía para conectar tu WhatsApp.", "data": {}}],
+        "pending_confirmation": None,
+    }

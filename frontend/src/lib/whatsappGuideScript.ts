@@ -8,7 +8,7 @@ import type { FaceMood } from '@/components/BotFace'
 export type GuideStep =
   | 'start' | 'bizAge' | 'metaIntro' | 'waiting' | 'done'
   | 'failCancel' | 'failTaken' | 'failOther'
-  | 'switchApp' | 'scheduled' | 'chipChoice' | 'quickIntro' | 'helpSent'
+  | 'switchApp' | 'scheduled' | 'chipChoice' | 'quickIntro' | 'helpSent' | 'whichApp'
 
 export type GuideAction =
   | { go: GuideStep }
@@ -40,6 +40,23 @@ export const GUIDE: Record<GuideStep, GuideScreen> = {
       { label: 'WhatsApp Business', icon: '🅱️', action: { go: 'bizAge' }, primary: true },
       { label: 'WhatsApp normal', icon: '💬', action: { go: 'switchApp' } },
       { label: 'Chip nuevo sin WhatsApp', icon: '📶', action: { go: 'chipChoice' } },
+      { label: 'No sé cuál tengo', icon: '🤔', action: { go: 'whichApp' } },
+    ],
+  },
+  whichApp: {
+    mood: 'speaking',
+    say: 'Fíjate en el ícono de WhatsApp en tu celular. Si el globito verde trae una letra B, es WhatsApp Business. Si trae un teléfono, es el WhatsApp normal. Y si ese número nunca ha tenido WhatsApp, es un chip nuevo.',
+    bullets: [
+      'Globito verde con una letra B → WhatsApp Business.',
+      'Globito verde con un teléfono → WhatsApp normal.',
+      'El número nunca ha tenido WhatsApp → chip nuevo.',
+      'Si tienes las dos apps, elige la que usa el número de tu negocio.',
+    ],
+    buttons: [
+      { label: 'WhatsApp Business', icon: '🅱️', action: { go: 'bizAge' }, primary: true },
+      { label: 'WhatsApp normal', icon: '💬', action: { go: 'switchApp' } },
+      { label: 'Chip nuevo sin WhatsApp', icon: '📶', action: { go: 'chipChoice' } },
+      REPEAT,
     ],
   },
   bizAge: {
