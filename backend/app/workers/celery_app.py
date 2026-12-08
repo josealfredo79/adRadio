@@ -62,6 +62,7 @@ celery_app.conf.update(
         "app.workers.tasks.send_owner_morning_digests": {"queue": "campaigns"},
         "app.workers.tasks.send_followups": {"queue": "campaigns"},
         "app.workers.tasks.worker_heartbeat": {"queue": "campaigns"},
+        "app.workers.tasks.send_whatsapp_guide_notices": {"queue": "campaigns"},
     },
 )
 
@@ -111,6 +112,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.workers.tasks.send_owner_morning_digests",
         # 8:00 am en México (UTC-6 todo el año desde 2022); beat corre en UTC.
         "schedule": crontab(minute=0, hour=14),
+    },
+    "send-whatsapp-guide-notices": {
+        "task": "app.workers.tasks.send_whatsapp_guide_notices",
+        # 9:00 am en México: "ya puedes conectar" y "abre tu WhatsApp Business".
+        "schedule": crontab(minute=0, hour=15),
     },
     "poll-meta-quality-ratings": {
         "task": "app.workers.tasks.poll_meta_quality_ratings",

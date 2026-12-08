@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel, field_validator
 
 
@@ -55,6 +57,10 @@ class MetaWhatsappConnectionOut(BaseModel):
     verification_status: str = "not_started"
     # El número es el de su app WhatsApp Business (coexistencia).
     coexistence: bool = False
+    # Guía con la mascota (spec 2026-12-08): tarjeta del panel
+    # ("ready" | "app_inactive" | "reconnecting" | "disconnected") y desde cuándo usa la app.
+    guide_notice: str | None = None
+    wa_app_since: date | None = None
 
 
 class MetaWhatsappHealthOut(BaseModel):

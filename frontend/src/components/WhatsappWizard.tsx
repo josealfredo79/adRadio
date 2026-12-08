@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api, { getApiError } from '@/lib/api'
@@ -7,6 +7,10 @@ import { launchEmbeddedSignup, type EmbeddedSignupResult } from '@/lib/fbSdk'
 import WhatsappTemplates from '@/components/WhatsappTemplates'
 import { useMetaTemplates } from '@/lib/metaTemplates'
 import { Check, ChevronDown, ExternalLink, Loader2, MessageCircle, Sparkles, X } from 'lucide-react'
+import type { GuideStep } from '@/lib/whatsappGuideScript'
+
+// La guía con la mascota 3D (spec 2026-12-08-conectar-whatsapp-guiado): solo se baja al abrirla.
+const WhatsappGuide = lazy(() => import('@/components/WhatsappGuide'))
 
 // El botón "Conectar con Meta" (Embedded Signup) se muestra solo si el
 // servidor reporta `enabled: true` — requiere META_APP_ID +
@@ -36,6 +40,9 @@ interface Connection {
   webhook_message?: string | null
   verification_status?: string
   coexistence?: boolean
+  /** Tarjeta de la guía: 'ready' | 'app_inactive' | 'reconnecting' | 'disconnected'. */
+  guide_notice?: string | null
+  wa_app_since?: string | null
 }
 
 interface TestResult {
@@ -54,10 +61,14 @@ export default function WhatsappWizard() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
   const sectionRef = useRef<HTMLDivElement>(null)
-  const { hash } = useLocation()
+  const { hash, search } = useLocation()
   useEffect(() => {
     if (hash === '#whatsapp') sectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
   }, [hash])
+  // La guía con la mascota. Los avisos ("ya puedes conectar", "se desconectó")
+  // traen ?guia=whatsapp y la abren directo en el paso de Meta.
+  const [guideStep, setGuideStep] = useState<GuideStep | null>(null)
+  const askedGuide = new URLSearchParams(search).get('guia') === 'whatsapp'
   const { data: embeddedConfig } = useQuery<{
     app_id: string
     config_id: string
@@ -91,6 +102,17 @@ export default function WhatsappWizard() {
     },
     onError: (err: unknown) => setConnectError(getApiError(err, 'No se pudo completar la conexión con Meta')),
   })
+
+  /** Para la guía: abre Meta y guarda; lanza Error con el motivo si no quedó. */
+  const connectForGuide = async () => {
+    if (!embeddedConfig?.app_id || !embeddedConfig?.config_id) throw new Error('Conectar con Meta aún no está listo')
+    const result = await launchEmbeddedSignup(embeddedConfig.app_id, embeddedConfig.config_id, embeddedConfig.prefill)
+    try {
+      await embeddedMutation.mutateAsync(result)
+    } catch (err) {
+      throw new Error(getApiError(err, 'No se pudo completar la conexión con Meta'))
+    }
+  }
 
   const handleConnectWithMeta = async () => {
     setConnectError(null)
@@ -162,6 +184,14 @@ export default function WhatsappWizard() {
   const replyPrice = (embeddedConfig?.service_price_mxn ?? 0.16).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
   // Sin botón y sin poder conectar a mano: le toca pedir ayuda.
   const needsHelp = !isConnected && !embeddedConfig?.enabled && !isAdmin
+  const guideEnabled = !!embeddedConfig?.enabled
+  const openedFromLink = useRef(false)
+  useEffect(() => {
+    if (!askedGuide || openedFromLink.current || !guideEnabled || !connection || connection.status === 'connected') return
+    openedFromLink.current = true
+    // Ya usa su app (le avisamos el día 7) o lo desconectaron: directo a Meta.
+    setGuideStep(connection.wa_app_since || connection.guide_notice === 'disconnected' ? 'metaIntro' : 'start')
+  }, [askedGuide, guideEnabled, connection])
 
   const connectBox = (
       <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
@@ -251,6 +281,23 @@ export default function WhatsappWizard() {
           </div>
         </div>
       )}
+      {connection?.status === 'reconnecting' && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+          Tu WhatsApp se está reconectando solo (cambiaste de celular o reinstalaste la app). Tarda unos minutos;
+          mientras, tu bot atiende en tu página y tu QR. No tienes que hacer nada.
+        </div>
+      )}
+      {connection?.status === 'disconnected' && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+          Meta desconectó tu WhatsApp (por ejemplo, si pasan 14 días sin abrir WhatsApp Business). Vuelve a
+          conectarlo abajo con tu asistente.
+        </div>
+      )}
+      {isConnected && connection?.guide_notice === 'app_inactive' && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
+          Abre hoy tu WhatsApp Business (con abrirlo basta): si pasan 14 días sin abrirlo, Meta desconecta a tu bot.
+        </div>
+      )}
       {connection?.status === 'reconnect_required' && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
           El token expiró o ya no es válido — reconecta abajo.
@@ -335,8 +382,29 @@ export default function WhatsappWizard() {
             <div className="mt-3">{connectBox}</div>
           </details>
         ) : (
-          connectBox
+          <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => setGuideStep('start')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3.5 text-base font-semibold text-[#0b0d16] hover:brightness-95"
+            >
+              <span aria-hidden="true">🤖</span> Conectar mi WhatsApp
+            </button>
+            <p className="text-center text-xs text-muted-foreground">
+              Tu asistente te guía paso a paso, en voz alta.
+            </p>
+            <details className="rounded-lg border border-border px-4 py-3 text-sm">
+              <summary className="cursor-pointer text-muted-foreground">Prefiero hacerlo sin el asistente</summary>
+              <div className="mt-3">{connectBox}</div>
+            </details>
+          </div>
         ))}
+
+      {guideStep && (
+        <Suspense fallback={null}>
+          <WhatsappGuide initialStep={guideStep} connect={connectForGuide} onClose={() => setGuideStep(null)} />
+        </Suspense>
+      )}
 
       {isAdmin && (
         <div className="space-y-5">

@@ -52,6 +52,7 @@ def _connection_out(user: User, *, webhook_message: str | None = None) -> MetaWh
     endpoint. `webhook_message` carries a transient note from the write that
     just ran (e.g. why the app webhook config failed)."""
     from app.core.crypto import EncryptedValue, decrypt_secret
+    from app.services.wa_guide_service import panel_notice
 
     token_last4 = None
     if user.meta_token_cipher:
@@ -80,6 +81,8 @@ def _connection_out(user: User, *, webhook_message: str | None = None) -> MetaWh
         webhook_configured=bool(user.meta_webhook_configured),
         webhook_message=webhook_message,
         verification_status=user.meta_verification_status,
+        guide_notice=panel_notice(user, cfg=settings),
+        wa_app_since=user.wa_app_since,
     )
 
 
@@ -227,6 +230,24 @@ def _signup_prefill(user: User) -> dict | None:
     }
 
 
+@router.post("/me/whatsapp-guide/app-started", response_model=MetaWhatsappConnectionOut)
+async def whatsapp_guide_app_started(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """El dueño ya pasó su número a WhatsApp Business (guía de la mascota):
+    a los 7 días le avisamos que ya puede conectar
+    (docs/specs/2026-12-08-conectar-whatsapp-guiado.md, casos 6 y 8)."""
+    from app.services.wa_guide_service import _today
+
+    if not _embedded_enabled_for(current_user):
+        raise HTTPException(status_code=403, detail="Aún no está disponible para tu cuenta")
+    current_user.wa_app_since = _today()
+    await db.commit()
+    await db.refresh(current_user)
+    return _connection_out(current_user)
+
+
 @router.get("/me/whatsapp-embedded-config", response_model=MetaEmbeddedConfigOut)
 async def get_whatsapp_embedded_config(current_user: User = Depends(get_current_user)):
     """Expose whether one-click "Conectar con Meta" is wired up server-side.
@@ -263,29 +284,16 @@ async def request_whatsapp_connection_help(
 
 
 def _embedded_enabled_for(user: User) -> bool:
-    """El botón aplica a este usuario: configurado, encendido y, mientras
-    META_EMBEDDED_SIGNUP_ADMINS_ONLY siga activo, solo para admins
-    (docs/specs/2026-10-12-conectar-con-meta.md)."""
-    testers = {e.strip().lower() for e in (settings.META_EMBEDDED_SIGNUP_TEST_EMAILS or "").split(",") if e.strip()}
-    return bool(
-        settings.META_APP_ID
-        and settings.META_EMBEDDED_SIGNUP_CONFIG_ID
-        and settings.META_EMBEDDED_SIGNUP_ENABLED
-        and not _is_central_account(user)
-        and (
-            not settings.META_EMBEDDED_SIGNUP_ADMINS_ONLY
-            or user.role == "admin"
-            or (user.email or "").lower() in testers
-        )
-    )
+    """El botón aplica a este usuario (docs/specs/2026-10-12-conectar-con-meta.md)."""
+    from app.services.wa_guide_service import pilot_enabled
+
+    return pilot_enabled(user, settings)
 
 
 def _is_central_account(user: User) -> bool:
-    """La cuenta que tiene el número central de IaRadio (bot de ventas,
-    códigos de acceso, Copiloto de los dueños): conectar otro número ahí lo
-    reemplazaría y tumbaría todo eso."""
-    central = settings.IARADIO_WA_PHONE_NUMBER_ID
-    return bool(central) and user.meta_phone_number_id == central
+    from app.services.wa_guide_service import is_central_account
+
+    return is_central_account(user, settings)
 
 
 async def _number_taken(db: AsyncSession, phone_number_id: str, user: User) -> bool:
@@ -359,6 +367,9 @@ async def connect_whatsapp_embedded(
             current_user.meta_pin_tag = pin_enc.tag
         current_user.meta_verification_status = "registered" if registration.ok else "register_failed"
     current_user.meta_coexistence = coexistence
+    if coexistence:
+        # Recién conectado desde su app: el reloj de "abre tu app" empieza hoy.
+        current_user.wa_app_owner_seen_at = datetime.now(timezone.utc)
 
     # Igual que el formulario manual: la rampa anti-baneo (capa 11) solo se
     # reinicia con un número distinto, no al reconectar el mismo.

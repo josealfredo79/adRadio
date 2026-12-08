@@ -865,6 +865,20 @@ def extend_active_trials_task():
 
 
 @celery_app.task
+def send_whatsapp_guide_notices():
+    """Celery Beat (9 am México): "ya puedes conectar tu WhatsApp" y "abre tu
+    WhatsApp Business" (docs/specs/2026-12-08-conectar-whatsapp-guiado.md)."""
+    async def _run():
+        from app.database import CeleryAsyncSessionLocal as AsyncSessionLocal
+        from app.services.wa_guide_service import send_daily_notices
+
+        async with AsyncSessionLocal() as db:
+            await send_daily_notices(db)
+
+    run_async(_run())
+
+
+@celery_app.task
 def replenish_annual_message_quota():
     """Celery Beat: los suscriptores con billing_cycle='annual' solo generan
     un invoice.payment_succeeded de Stripe una vez al año — sin esta tarea,

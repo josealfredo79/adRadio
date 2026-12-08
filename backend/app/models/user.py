@@ -1,9 +1,10 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -98,6 +99,11 @@ class User(Base):
     # Número de la app WhatsApp Business del negocio, compartido con la Cloud
     # API (coexistencia): el dueño lo sigue usando en su celular.
     meta_coexistence: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Conectar WhatsApp guiado (spec 2026-12-08): cuándo empezó a usar WhatsApp
+    # Business (aviso a los 7 días) y la última vez que el dueño mandó algo desde
+    # su app (aviso a los 10 días sin nada; Meta desconecta a los ~14).
+    wa_app_since: Mapped[date | None] = mapped_column(Date)
+    wa_app_owner_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Nombre de cualquier plantilla ya aprobada por Meta, usada para reabrir
     # una ventana de 24h cerrada — pese al nombre del campo, NO necesita ser
     # categoría Utility específicamente (Marketing/Utility ambas sirven para

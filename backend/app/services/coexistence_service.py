@@ -7,7 +7,9 @@ Meta manda cuatro avisos extra para estos números:
 - smb_app_state_sync: los contactos de su app → Contactos, sin
   consentimiento confirmado (no reciben campañas hasta que escriban).
 - history: hasta 6 meses de chats → Inbox, con sus fechas reales.
-- account_update: el negocio se desconectó desde su app.
+- account_update: cambió de celular o reinstaló (ACCOUNT_OFFBOARDED → se pausa y
+  Meta lo reconecta solo: ACCOUNT_RECONNECTED), o Meta lo quitó (PARTNER_REMOVED).
+  Ver docs/specs/2026-12-08-conectar-whatsapp-guiado.md.
 """
 import logging
 import uuid
@@ -31,7 +33,6 @@ OWNER_ACTIVE_TTL_SECONDS = 30 * 60
 _OWNER_ACTIVE_PREFIX = "owner_phone_active:"
 APP_CHANNEL = "app"  # Message.channel: lo mandó el dueño desde su app (gratis)
 HISTORY_DECLINED = 2593109  # el dueño no quiso compartir el historial
-_DISCONNECT_EVENTS = {"PARTNER_REMOVED", "ACCOUNT_OFFBOARDED"}
 
 
 def owner_active_key(advertiser_id, contact_id) -> str:
@@ -126,6 +127,11 @@ async def handle_echoes(db: AsyncSession, redis, advertiser: User, value: dict) 
     known = await _known_ids(db, [e.get("id", "") for e in echoes])
     saved = 0
     touched: set[uuid.UUID] = set()
+    from app.services.wa_guide_service import mark_owner_seen
+
+    stamps = [_when(e.get("timestamp")) for e in echoes if e.get("timestamp")]
+    if stamps:
+        mark_owner_seen(advertiser, max(stamps))
     for echo in echoes:
         if not _is_person(echo.get("to")) or echo.get("id") in known:
             continue
@@ -216,14 +222,47 @@ async def handle_history(db: AsyncSession, advertiser: User, value: dict) -> int
 
 
 async def handle_account_update(db: AsyncSession, advertiser: User, value: dict) -> bool:
-    """El negocio se desconectó desde su app: el bot deja de enviar por ahí."""
-    if value.get("event") not in _DISCONNECT_EVENTS:
-        return False
-    advertiser.meta_connection_status = "not_connected"
-    advertiser.meta_coexistence = False
-    await db.commit()
-    logger.warning("[COEX] advertiser=%s se desconectó (%s)", advertiser.id, value.get("event"))
-    return True
+    """Cambios de la conexión que avisa Meta. Regresa True si cambió algo.
+
+    - ACCOUNT_OFFBOARDED: el dueño cambió de celular, reinstaló o re-registró. Meta
+      lo reconecta solo en minutos; mientras, no se puede enviar → "reconnecting".
+    - ACCOUNT_RECONNECTED: Meta lo reconectó (mismo WABA) → vuelve a "connected".
+    - PARTNER_REMOVED: lo quitaron (p. ej. 14 días sin abrir la app) → "disconnected"
+      y se le avisa con la liga para reconectar.
+    """
+    event = value.get("event")
+    status = advertiser.meta_connection_status
+    if event == "ACCOUNT_OFFBOARDED":
+        if status != "connected":
+            return False
+        advertiser.meta_connection_status = "reconnecting"
+        await db.commit()
+        from app.services.wa_guide_service import mark_reconnecting
+
+        await mark_reconnecting(advertiser)
+        logger.warning("[COEX] advertiser=%s offboarded: esperando reconexión de Meta", advertiser.id)
+        return True
+    if event == "ACCOUNT_RECONNECTED":
+        if status != "reconnecting":
+            return False
+        advertiser.meta_connection_status = "connected"
+        advertiser.meta_coexistence = True
+        await db.commit()
+        logger.info("[COEX] advertiser=%s reconectado por Meta", advertiser.id)
+        return True
+    if event == "PARTNER_REMOVED":
+        if status not in ("connected", "reconnecting"):
+            return False
+        advertiser.meta_connection_status = "disconnected"
+        advertiser.meta_coexistence = False
+        await db.commit()
+        reason = (value.get("disconnection_info") or {}).get("reason")
+        logger.warning("[COEX] advertiser=%s desconectado por Meta (%s)", advertiser.id, reason)
+        from app.services.wa_guide_service import send_notice
+
+        await send_notice(advertiser, "disconnected")
+        return True
+    return False
 
 
 async def request_initial_sync(phone_number_id: str, token: str) -> dict[str, str]:

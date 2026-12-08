@@ -290,7 +290,7 @@ class TestDisconnect:
                                "disconnection_info": {"reason": "x", "initiated_by": "BUSINESS"}}) is True
             async with AsyncSessionLocal() as db:
                 user = await db.get(User, user_id)
-                assert (user.meta_connection_status, user.meta_coexistence) == ("not_connected", False)
+                assert (user.meta_connection_status, user.meta_coexistence) == ("disconnected", False)
             # El envío del bot revisa ese estado y deja de usar el número.
             assert _connection(user) is None
         finally:

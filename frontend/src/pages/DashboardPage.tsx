@@ -9,6 +9,7 @@ import { formatNumber } from '@/lib/utils'
 import OnboardingWizard from '@/components/OnboardingWizard'
 import PageBuilderCard from '@/components/PageBuilderCard'
 import WhatsappUpgradeCard from '@/components/WhatsappUpgradeCard'
+import WhatsappGuideCard from '@/components/WhatsappGuideCard'
 import { loadDemoDraft } from '@/lib/demoDraft'
 import SEO from '@/components/SEO'
 import { LOYALTY_ANCHOR, loyaltyNeedsReward } from '@/lib/loyalty'
@@ -288,6 +289,7 @@ export default function DashboardPage() {
             </Link>
           )}
 
+          <WhatsappGuideCard />
           <WhatsappUpgradeCard webCustomers={data?.web_customers_this_month ?? 0} />
 
           {/* Ahorro: cada respuesta por la web es un WhatsApp que no se pagó */}

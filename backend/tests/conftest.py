@@ -156,6 +156,8 @@ def test_user():
     user.meta_utility_template_status = "not_configured"
     user.meta_utility_template_name = None
     user.meta_appointment_template_name = None
+    user.wa_app_since = None
+    user.wa_app_owner_seen_at = None
     user.meta_radio_invite_template_name = None
     user.meta_quality_rating = None
     user.meta_messaging_tier = None
