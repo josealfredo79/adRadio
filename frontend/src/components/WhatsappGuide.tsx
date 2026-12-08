@@ -111,9 +111,9 @@ export default function WhatsappGuide({
       role="dialog"
       aria-modal="true"
       aria-label="Conectar mi WhatsApp"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center"
+      className="fixed inset-0 z-[120] flex items-end justify-center bg-black/60 sm:items-center"
     >
-      <div className="relative flex max-h-[100dvh] w-full max-w-md flex-col overflow-y-auto rounded-t-2xl bg-[#0b0d16] px-4 pb-6 pt-4 text-white sm:rounded-2xl">
+      <div className="relative flex max-h-[100dvh] w-full max-w-md flex-col overflow-y-auto rounded-t-2xl bg-[#0b0d16] px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2 text-white sm:rounded-2xl">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -134,8 +134,8 @@ export default function WhatsappGuide({
         </div>
 
         <div className="mx-auto" data-testid="guide-mascot" data-mood={mood}>
-          <Suspense fallback={<BotFace mood={mood} size={120} />}>
-            <Mascot3D mood={mood} getLevel={speaker.level} size={200} color={GREEN} />
+          <Suspense fallback={<BotFace mood={mood} size={100} />}>
+            <Mascot3D mood={mood} getLevel={speaker.level} size={150} color={GREEN} />
           </Suspense>
         </div>
 

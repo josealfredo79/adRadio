@@ -103,7 +103,7 @@ describe('OnboardingFlow por voz', () => {
     const second = post.mock.calls.filter(([u]) => u === '/public/onboarding/listen')[1][1] as FormData
     expect(second.get('yes_no')).toBe('true')
     await waitFor(() => expect(voice.speak).toHaveBeenCalledWith(expect.stringContaining('Me faltan 3 cosas')), { timeout: 4000 })
-  })
+  }, 15000) // varias vueltas de voz: con la máquina cargada pasa de 5 s
 
   it('does not listen on its own while the voice is muted', async () => {
     const voice = { speak: vi.fn(), unlock: vi.fn(), stop: vi.fn(), speaking: false, muted: true }

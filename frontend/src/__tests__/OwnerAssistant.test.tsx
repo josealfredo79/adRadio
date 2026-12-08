@@ -85,8 +85,9 @@ describe('OwnerAssistant (bot flotante del panel)', () => {
     fireEvent.click(screen.getByLabelText('Abrir asistente IaRadio'))
     fireEvent.change(screen.getByLabelText('Escribe lo que necesitas'), { target: { value: 'Manda una promo: cargador a $100' } })
     fireEvent.click(screen.getByLabelText('Enviar'))
-    fireEvent.click(await screen.findByRole('button', { name: /Con foto/ }))
-    await screen.findByText('¿Tomas una foto?')
+    // El chat de campañas se baja aparte (lazy): con la máquina cargada tarda más de 1 s.
+    fireEvent.click(await screen.findByRole('button', { name: /Con foto/ }, { timeout: 5000 }))
+    await screen.findByText('¿Tomas una foto?', undefined, { timeout: 5000 })
     const builderCall = post.mock.calls.find((c) => c[0] === '/campaigns/builder')
     expect(builderCall?.[1]).toMatchObject({ campaign_id: 'camp-1', choice: 'f:photo' })
     // No volvió a empezar la promo por el chat del Copiloto.
