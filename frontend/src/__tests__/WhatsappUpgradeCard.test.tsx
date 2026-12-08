@@ -26,7 +26,7 @@ describe('WhatsappUpgradeCard', () => {
   it('caso 6: with 5+ web customers and no WhatsApp, offers connecting as an upgrade', () => {
     renderCard(7)
     expect(screen.getByText(/Ya atendiste 7 clientes por tu página/)).toBeDefined()
-    expect(screen.getByText(/Conectar mi WhatsApp/).getAttribute('href')).toBe('/app/settings#whatsapp')
+    expect(screen.getByText(/Conectar mi WhatsApp/).getAttribute('href')).toBe('/app/settings?guia=whatsapp#whatsapp')
   })
 
   it('caso 6: it can be closed and stays closed', () => {

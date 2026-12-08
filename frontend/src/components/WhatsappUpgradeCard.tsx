@@ -47,7 +47,7 @@ export default function WhatsappUpgradeCard({ webCustomers }: { webCustomers: nu
           conteste también en tu WhatsApp?
         </p>
         <Link
-          to="/app/settings#whatsapp"
+          to="/app/settings?guia=whatsapp#whatsapp"
           className="mt-2 inline-flex text-sm font-medium text-brand-700 hover:underline dark:text-brand-300"
         >
           Conectar mi WhatsApp →

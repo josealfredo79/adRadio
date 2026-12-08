@@ -76,12 +76,16 @@ Meta no hace nada de esto: es lo que nos diferencia.
 17. Si en la guía toca "No sé cuál tengo", entonces la mascota le explica cómo distinguirlos por el ícono (globito con B =
     Business; con teléfono = normal; nunca ha tenido WhatsApp = chip nuevo) y le deja elegir. — prueba: `caso 17: "No sé
     cuál tengo"…` ✅
+18. Si el dueño termina "Deja listo tu negocio" (las 5 cosas) y su cuenta tiene la guía, entonces después de la
+    felicitación el Copiloto le ofrece "¿Quieres que tu bot conteste también en tu WhatsApp?" con un botón que abre la
+    guía; si no la tiene, no se ofrece. La tarjeta de "5 clientes por tu página" también abre la guía. — prueba:
+    `whatsapp guía caso 18: …` (SetupGuide.test.tsx, 2), `WhatsappUpgradeCard.test.tsx` (liga) ✅
 
 ## Fuera de alcance
 - Número de IaRadio compartido (opción A): en pausa.
 - Preguntarle a la IA dentro de la guía.
 - Abrir el botón a todos (va después de la prueba real del piloto).
-- Agregar WhatsApp a la lista "Deja listo tu negocio" del Copiloto.
+- Agregar WhatsApp como paso 6 de "Deja listo tu negocio" (se decidió ofrecerlo al terminar, caso 18).
 - Que la mascota "vea" dentro de la ventana de Meta (Meta no lo permite).
 
 ## Riesgos y costos

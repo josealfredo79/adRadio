@@ -41,6 +41,7 @@ const READY_TEXT = '🎉 ¡Tu negocio está listo! Compártelo para que tus clie
 // Spec 2026-12-08-conectar-whatsapp-guiado: el Copiloto abre la guía de la mascota.
 const WHATSAPP_GUIDE_PATH = '/app/settings?guia=whatsapp#whatsapp'
 const WHATSAPP_ASK = { icon: '📲', label: 'Conectar mi WhatsApp', text: 'Quiero conectar mi WhatsApp' }
+const WHATSAPP_OFFER = '¿Quieres que tu bot conteste también en tu WhatsApp? Tu asistente te guía paso a paso, en voz alta.'
 
 const QUICK_ASKS = [
   { icon: '✨', label: '¿Mi bot ya está listo?', text: '¿Mi bot ya está listo? ¿Qué le falta?' },
@@ -95,7 +96,8 @@ export default function OwnerAssistant() {
     queryFn: () => api.get('/me/whatsapp-connection').then((r) => r.data),
     enabled: isOwner && !!waConfig?.enabled,
   })
-  const quickAsks = waConfig?.enabled && waConn && waConn.status !== 'connected' ? [WHATSAPP_ASK, ...QUICK_ASKS] : QUICK_ASKS
+  const canOfferWhatsapp = !!waConfig?.enabled && !!waConn && waConn.status !== 'connected'
+  const quickAsks = canOfferWhatsapp ? [WHATSAPP_ASK, ...QUICK_ASKS] : QUICK_ASKS
   const { data: setupData } = useQuery<SetupChecklist>({
     queryKey: ['setup-checklist'],
     queryFn: () => api.get('/copilot/setup-checklist').then((r) => r.data),
@@ -124,10 +126,16 @@ export default function OwnerAssistant() {
         ...prev,
         { id: crypto.randomUUID(), role: 'assistant', content: READY_TEXT,
           actions: [{ tool: 'get_share_links', summary: 'Tu link y tu QR para clientes.', data: setup.share }] },
+        // Al terminar "Deja listo": ofrecer conectar su WhatsApp con la guía de la mascota
+        // (spec 2026-12-08-conectar-whatsapp-guiado, caso 18).
+        ...(canOfferWhatsapp
+          ? [{ id: crypto.randomUUID(), role: 'assistant' as const, content: WHATSAPP_OFFER,
+               actions: [{ tool: 'offer_whatsapp_guide', summary: 'Conectar mi WhatsApp' }] }]
+          : []),
       ])
     }
     wasReady.current = setup.ready
-  }, [setup, setMessages])
+  }, [setup, setMessages, canOfferWhatsapp])
   const closeAssistant = () => {
     speaker.stop()
     setVoiceMode(false)
@@ -441,6 +449,15 @@ export default function OwnerAssistant() {
                       const share = a.tool === 'get_share_links' ? (a.data as SetupShare | undefined) : undefined
                       if (share?.has_page) {
                         return <ShareCard key={k} share={share} loyalty={user?.loyalty_config?.enabled ? user.loyalty_config : null} text={PAL.text} card="#151926" accent={GREEN} />
+                      }
+                      if (a.tool === 'offer_whatsapp_guide') {
+                        return (
+                          <button key={k} type="button" disabled={busy}
+                            onClick={() => { speaker.stop(); setVoiceMode(false); setOpen(false); navigate(WHATSAPP_GUIDE_PATH) }}
+                            className="rounded-2xl px-3 py-2 text-sm font-semibold text-[#0b0d16] disabled:opacity-50" style={{ background: GREEN }}>
+                            📲 Conectar mi WhatsApp
+                          </button>
+                        )
                       }
                       if (share) {
                         return (

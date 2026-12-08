@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OwnerAssistant from '@/components/OwnerAssistant'
@@ -35,6 +35,11 @@ const checklist = (done: string[]) => ({ steps: steps(done), done: done.length, 
 
 let current = checklist(['product', 'hours'])
 
+function LocationProbe() {
+  const { pathname, search, hash } = useLocation()
+  return <span data-testid="location">{pathname + search + hash}</span>
+}
+
 function renderPanel() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -42,6 +47,7 @@ function renderPanel() {
       <MemoryRouter initialEntries={['/app/dashboard']}>
         <CopilotProvider>
           <OwnerAssistant />
+          <LocationProbe />
         </CopilotProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -165,5 +171,38 @@ describe('casos 9 a 11: link y QR', () => {
     expect(await screen.findByText(/Tu negocio está listo/)).toBeDefined()
     expect(await screen.findByText(SHARE.page_url)).toBeDefined()
     expect(screen.queryByTestId('setup-guide')).toBeNull()
+  })
+
+  it('whatsapp guía caso 18: finishing "Deja listo" offers to connect WhatsApp and the button opens the guide', async () => {
+    get.mockImplementation((url: string) => Promise.resolve({ data:
+      url === '/copilot/setup-checklist' ? current
+        : url === '/me/whatsapp-embedded-config' ? { enabled: true }
+          : url === '/me/whatsapp-connection' ? { status: 'not_connected' } : {} }))
+    current = checklist(['product', 'hours', 'location', 'payments'])
+    post.mockImplementation(() => {
+      current = checklist(['product', 'hours', 'location', 'payments', 'delivery'])
+      return Promise.resolve({ data: { reply: 'Listo.', actions: [{ tool: 'set_home_delivery', summary: 'Listo.', data: { delivers: true } }], pending_confirmation: null } })
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByText('🏠 ¿Entregas a domicilio?'))
+    fireEvent.click(screen.getByText('Sí, entrego'))
+    expect(await screen.findByText(/Tu negocio está listo/)).toBeDefined()
+    expect(await screen.findByText(/conteste también en tu WhatsApp/)).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /📲 Conectar mi WhatsApp/ }))
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/settings?guia=whatsapp#whatsapp'))
+  })
+
+  it('whatsapp guía caso 18: no offer when the guide is not available for the account', async () => {
+    current = checklist(['product', 'hours', 'location', 'payments'])
+    post.mockImplementation(() => {
+      current = checklist(['product', 'hours', 'location', 'payments', 'delivery'])
+      // Con una acción guardada el panel vuelve a leer la lista y ve que ya quedó.
+      return Promise.resolve({ data: { reply: 'Listo.', actions: [{ tool: 'set_home_delivery', summary: 'Listo.', data: { delivers: true } }], pending_confirmation: null } })
+    })
+    renderPanel()
+    fireEvent.click(await screen.findByText('🏠 ¿Entregas a domicilio?'))
+    fireEvent.click(screen.getByText('Sí, entrego'))
+    expect(await screen.findByText(/Tu negocio está listo/)).toBeDefined()
+    expect(screen.queryByText(/conteste también en tu WhatsApp/)).toBeNull()
   })
 })
