@@ -18,6 +18,9 @@ DAILY_CAP = 30
 # Preguntas que el bot no supo: contador aparte, para que un cliente insistente
 # no le gaste al dueño el tope de los avisos de pedido y cita.
 QUESTION_DAILY_CAP = 15
+# Avisos de "tu proveedor te escribió" (supplier_service.py): contador propio y sin
+# aviso de tope, para que nunca dejen al dueño sin avisos de pedidos y citas.
+SUPPLIER_DAILY_CAP = 10
 CAP_NOTICE = (
     "📋 Hoy ya te mandé {cap} avisos de pedidos y citas por aquí. Los que sigan llegando "
     "los ves en tu panel de IaRadio (Pedidos y Citas). Mañana te vuelvo a avisar por aquí 🙌"
@@ -47,7 +50,8 @@ async def _count_central(advertiser: User, kind: str = "owner_notify") -> int | 
         return None
 
 
-async def notify_owner(advertiser: User, body: str, template: tuple[str, list[str]] | None = None) -> str | None:
+async def notify_owner(advertiser: User, body: str, template: tuple[str, list[str]] | None = None,
+                       kind: str = "owner_notify", cap: int = DAILY_CAP, cap_notice: bool = True) -> str | None:
     """Manda `body` al celular del dueño; `template` es la plantilla del central
     para cuando no hay ventana de 24h (ver send_platform_text). Devuelve por
     dónde salió ("own", "central", "cap") o None si no salió."""
@@ -69,11 +73,11 @@ async def notify_owner(advertiser: User, body: str, template: tuple[str, list[st
 
     if not platform_enabled():
         return None
-    n = await _count_central(advertiser)
-    if n is not None and n > DAILY_CAP + 1:
+    n = await _count_central(advertiser, kind)
+    if n is not None and (n > cap + 1 or (n > cap and not cap_notice)):
         return None
-    capped = n == DAILY_CAP + 1
-    message = CAP_NOTICE.format(cap=DAILY_CAP) if capped else body
+    capped = n == cap + 1
+    message = CAP_NOTICE.format(cap=cap) if capped else body
     try:
         wamid, err = await send_platform_text(to, message, template=None if capped else template)
     except Exception as e:

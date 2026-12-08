@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
@@ -44,6 +45,8 @@ class ContactUpdate(BaseModel):
     status: str | None = None
     engagement_score: int | None = None
     pipeline_stage: str | None = None
+    # "supplier" = proveedor (el bot no le contesta); "customer" = vuelve a ser cliente.
+    contact_role: Literal["supplier", "customer"] | None = None
 
     @field_validator("status")
     @classmethod
@@ -75,6 +78,7 @@ class ContactOut(BaseModel):
     pipeline_stage: str
     last_interaction: datetime | None
     created_at: datetime
+    contact_role: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.campaign_actions import RADIO_MODES
 from app.models.campaign import Campaign
-from app.models.contact import Contact
+from app.models.contact import CUSTOMERS_ONLY, Contact
 from app.models.message import Message
 from app.models.sale import Sale
 from app.models.user import User
@@ -61,6 +61,7 @@ def recipients_query(campaign: Campaign) -> Select:
     q = select(Contact).where(
         Contact.advertiser_id == campaign.advertiser_id,
         Contact.status == "active",
+        CUSTOMERS_ONLY,
     )
     segment = campaign.segment or {}
     specific_ids = segment.get("specific_contacts", [])

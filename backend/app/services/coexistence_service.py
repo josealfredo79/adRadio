@@ -97,7 +97,7 @@ async def advertiser_for(db: AsyncSession, phone_number_id: str | None, waba_id:
 
 
 async def _contact(db: AsyncSession, advertiser_id: uuid.UUID, number: str, name: str | None = None,
-                   create: bool = True) -> Contact | None:
+                   create: bool = True, role: str | None = None) -> Contact | None:
     candidates = phone_candidates(number)
     if not candidates:
         return None
@@ -107,7 +107,7 @@ async def _contact(db: AsyncSession, advertiser_id: uuid.UUID, number: str, name
     if found or not create:
         return found
     contact = Contact(advertiser_id=advertiser_id, name=(name or candidates[0])[:255], phone=candidates[0],
-                      source="whatsapp_app", consent_status="unconfirmed")
+                      source="whatsapp_app", consent_status="unconfirmed", contact_role=role)
     db.add(contact)
     await db.flush()
     return contact
@@ -138,7 +138,9 @@ async def handle_echoes(db: AsyncSession, redis, advertiser: User, value: dict) 
         text = _text_of(echo)
         if not text:
             continue
-        contact = await _contact(db, advertiser.id, echo["to"])
+        # El dueño le escribe primero a alguien que no estaba: casi siempre proveedor,
+        # familia o amigos → "por confirmar" (spec 2026-12-08-contacto-proveedor, caso 5).
+        contact = await _contact(db, advertiser.id, echo["to"], role="ask")
         at = _when(echo.get("timestamp"))
         db.add(Message(advertiser_id=advertiser.id, contact_id=contact.id, direction="outbound", content=text,
                        status="sent", sender="owner", channel=APP_CHANNEL, wa_message_id=echo.get("id"),

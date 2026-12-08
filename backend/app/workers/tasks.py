@@ -1112,7 +1112,7 @@ def send_parrilla_day(self, advertiser_id: str, audio_url: str, script: str, day
         from sqlalchemy import select
 
         from app.database import CeleryAsyncSessionLocal as AsyncSessionLocal
-        from app.models.contact import Contact
+        from app.models.contact import CUSTOMERS_ONLY, Contact
         from app.models.user import User
 
         async with AsyncSessionLocal() as db:
@@ -1125,6 +1125,7 @@ def send_parrilla_day(self, advertiser_id: str, audio_url: str, script: str, day
             contacts_result = await db.execute(
                 select(Contact).where(
                     Contact.advertiser_id == uuid.UUID(advertiser_id), Contact.status == "active",
+                    CUSTOMERS_ONLY,
                 )
             )
             contacts = contacts_result.scalars().all()
@@ -1312,7 +1313,8 @@ def process_automation_enrollments():
                     select(Contact).where(Contact.id == enrollment.contact_id)
                 )).scalar_one_or_none()
 
-                if not contact or contact.status != "active":
+                # Proveedor o "por confirmar": el bot no le manda nada (spec 2026-12-08-contacto-proveedor).
+                if not contact or contact.status != "active" or contact.contact_role is not None:
                     enrollment.status = "cancelled"
                     continue
 

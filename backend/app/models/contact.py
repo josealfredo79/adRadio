@@ -44,6 +44,10 @@ class Contact(Base):
     failed_send_count: Mapped[int] = mapped_column(Integer, default=0)
     suppressed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
+    # Spec 2026-12-08-contacto-proveedor: NULL = cliente; 'supplier' = proveedor o
+    # alguien personal; 'ask' = por confirmar. Con cualquier valor, el bot no le
+    # contesta ni le manda promos o seguimientos (ver CUSTOMERS_ONLY).
+    contact_role: Mapped[str | None] = mapped_column(String(12))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -63,3 +67,9 @@ class Contact(Base):
             name="ck_contacts_pipeline_stage",
         ),
     )
+
+
+CONTACT_ROLES = ("supplier", "ask")
+# Filtro para todo lo que el bot le manda por su cuenta (promos, seguimientos, parrilla).
+CUSTOMERS_ONLY = Contact.contact_role.is_(None)
+

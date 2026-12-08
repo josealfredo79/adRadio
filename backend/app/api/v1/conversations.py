@@ -138,6 +138,7 @@ async def list_conversations(
                 "name": contact.name if contact else "Desconocido",
                 "phone": contact.phone if contact else None,
                 "engagement_score": contact.engagement_score if contact else 0,
+            "contact_role": contact.contact_role if contact else None,
             },
         }
         for conv, contact, message_count, content, direction in rows
@@ -284,6 +285,7 @@ async def get_conversation(
             "name": contact.name if contact else "Desconocido",
             "phone": contact.phone if contact else None,
             "engagement_score": contact.engagement_score if contact else 0,
+            "contact_role": contact.contact_role if contact else None,
         },
     }
 

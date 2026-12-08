@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.campaign_actions import CampaignValidationError, validate_new_campaign
 from app.models.campaign import Campaign
-from app.models.contact import Contact
+from app.models.contact import CUSTOMERS_ONLY, Contact
 from app.models.product import Product
 from app.models.user import User
 
@@ -614,7 +614,7 @@ def _to_discount_or_send(camp, state) -> None:
 async def _search(db, user, state, who: str) -> None:
     like = f"%{who.strip()}%"
     rows = (await db.execute(
-        select(Contact).where(Contact.advertiser_id == user.id, Contact.status == "active",
+        select(Contact).where(Contact.advertiser_id == user.id, Contact.status == "active", CUSTOMERS_ONLY,
                               or_(Contact.name.ilike(like), Contact.phone.ilike(like)))
         .order_by(Contact.name).limit(5)
     )).scalars().all()

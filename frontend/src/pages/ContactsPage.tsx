@@ -7,6 +7,7 @@ import SEO from '@/components/SEO'
 import PrintButton from '@/components/PrintButton'
 import LoyaltyContactButton from '@/components/LoyaltyContactButton'
 import { useToast } from '@/contexts/ToastContext'
+import { SupplierToggle, type ContactRole } from '@/components/SupplierBar'
 
 // Copia el link del portal del cliente (/c/:token) — el bot ya lo manda solo
 // en cada confirmación; esto es para compartirlo a mano.
@@ -38,6 +39,7 @@ interface Contact {
   engagement_score: number
   created_at: string
   city?: string | null
+  contact_role?: ContactRole
 }
 
 interface Campaign {
@@ -524,6 +526,7 @@ export default function ContactsPage() {
                       <div className="flex items-center gap-3">
                       <PortalLinkButton contactId={contact.id} className="text-muted-foreground hover:text-brand-500 transition-colors" />
                       <LoyaltyContactButton contactId={contact.id} contactName={contact.name} className="text-muted-foreground hover:text-amber-500 transition-colors" />
+                      <SupplierToggle contactId={contact.id} role={contact.contact_role} className="text-base transition" />
                       <button
                         onClick={() => {
                           const ids = selectedIds.size > 0 ? Array.from(selectedIds) : [contact.id]
@@ -577,6 +580,7 @@ export default function ContactsPage() {
                           />
                           <PortalLinkButton contactId={contact.id} className="text-muted-foreground hover:text-brand-500 transition-colors p-1" />
                           <LoyaltyContactButton contactId={contact.id} contactName={contact.name} className="text-muted-foreground hover:text-amber-500 transition-colors p-1" />
+                          <SupplierToggle contactId={contact.id} role={contact.contact_role} className="p-1 text-base transition" />
                           <button
                             onClick={() => {
                               const ids = selectedIds.size > 0 ? Array.from(selectedIds) : [contact.id]

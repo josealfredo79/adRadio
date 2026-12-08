@@ -23,7 +23,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.appointment import Appointment
-from app.models.contact import Contact
+from app.models.contact import CUSTOMERS_ONLY, Contact
 from app.models.conversation import Conversation
 from app.models.coupon import Coupon
 from app.models.message import Message
@@ -180,6 +180,7 @@ async def run_followups(db: AsyncSession, redis, now: datetime | None = None) ->
             Conversation.last_activity >= now - WEB_LIMIT - timedelta(hours=1),
             User.followup_enabled.is_(True),
             Contact.status == "active",
+            CUSTOMERS_ONLY,
             or_(Contact.last_followup_at.is_(None), Contact.last_followup_at < now - ONCE_PER),
         )
     )).all()
@@ -256,6 +257,7 @@ async def run_second_followups(db: AsyncSession, now: datetime | None = None) ->
             Conversation.lead_score.in_(("warm", "hot")),
             User.followup_enabled.is_(True),
             Contact.status == "active",
+            CUSTOMERS_ONLY,
             Contact.last_followup_at.is_not(None),
             Contact.last_followup_at <= now - SECOND_GAP,
             Contact.last_followup_at >= now - SECOND_LIMIT,

@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import SEO from '@/components/SEO'
 import LearnCard from '@/components/LearnCard'
+import SupplierBar, { type ContactRole } from '@/components/SupplierBar'
 import { plainChatText, renderChatText } from '@/lib/chatText'
 
 // Detect and render WhatsApp media stored as [media:type]url
@@ -55,6 +56,7 @@ interface ConvContact {
   name: string
   phone: string | null
   engagement_score: number
+  contact_role?: ContactRole
 }
 
 interface ConvSummary {
@@ -473,6 +475,8 @@ export default function InboxPage() {
                 </button>
               </div>
             </div>
+
+            <SupplierBar contactId={detail.contact.id} role={detail.contact.contact_role} />
 
             {/* Messages */}
             <div className="flex-1 space-y-3 overflow-y-auto px-6 py-5">

@@ -172,6 +172,9 @@ async def update_contact(
         raise HTTPException(status_code=404, detail="Contacto no encontrado")
 
     for field, value in body.model_dump(exclude_none=True).items():
+        if field == "contact_role":
+            # Spec 2026-12-08-contacto-proveedor: "customer" deja el campo vacío (cliente normal).
+            value = None if value == "customer" else value
         setattr(contact, field, value)
 
     await db.commit()

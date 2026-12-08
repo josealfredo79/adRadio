@@ -22,7 +22,7 @@ from app.domain.campaign_actions import (
     validate_new_campaign,
 )
 from app.models.campaign import Campaign
-from app.models.contact import Contact
+from app.models.contact import CUSTOMERS_ONLY, Contact
 from app.models.user import User
 from app.services.analytics_service import capture_event
 from app.services.campaign_reach import campaign_reach, whatsapp_connected
@@ -85,7 +85,7 @@ async def _resolve_one(db: AsyncSession, user: User, who: str) -> tuple[Contact 
     like = f"%{who}%"
     rows = (await db.execute(
         select(Contact)
-        .where(Contact.advertiser_id == user.id, Contact.status == "active",
+        .where(Contact.advertiser_id == user.id, Contact.status == "active", CUSTOMERS_ONLY,
                or_(Contact.name.ilike(like), Contact.phone.ilike(like)))
         .order_by(Contact.name)
         .limit(6)

@@ -303,7 +303,11 @@ async def process_inbound_message(
 
         owner_attending = advertiser.meta_coexistence and await owner_is_attending(
             await get_redis_optional(), advertiser.id, existing_contact.id)
-        if escalated_conv or owner_attending:
+        # Proveedor o "por confirmar" (spec 2026-12-08-contacto-proveedor): igual que en pausa.
+        from app.services.supplier_service import is_held, notify_supplier_message
+
+        held = is_held(existing_contact)
+        if escalated_conv or owner_attending or held:
             try:
                 handoff_msg = Message(
                     advertiser_id=advertiser.id,
@@ -326,6 +330,8 @@ async def process_inbound_message(
                 log_turns(conv_for_owner, {"role": "user", "content": body_text})
                 await db.commit()
                 await publish_conversation_event(advertiser.id, {"type": "message", "contact_id": str(existing_contact.id)})
+                if held:
+                    await notify_supplier_message(advertiser, existing_contact, body_text)
             return {"message": "ok"}
 
     # Agente del cliente en WhatsApp (spec docs/specs/2026-10-15-agente-en-whatsapp.md):

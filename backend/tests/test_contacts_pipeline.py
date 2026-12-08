@@ -40,7 +40,7 @@ class TestPipelineEndpoint:
         c1 = MagicMock(
             id=uuid.uuid4(), phone="+521111111111", email=None, city=None,
             tags=[], language="es", status="active", consent_status="confirmed", engagement_score=10, source="manual",
-            pipeline_stage="nuevo", last_interaction=None,
+            pipeline_stage="nuevo", last_interaction=None, contact_role=None,
         )
         c1.name = "Juan"  # MagicMock(name=...) sets the mock's repr, not a .name attribute
         from datetime import datetime, timezone
@@ -68,7 +68,7 @@ class TestUpdateContactPipelineStage:
         contact = MagicMock(
             id=uuid.uuid4(), advertiser_id=test_user.id, phone="+521111111111",
             email=None, city=None, tags=[], language="es", status="active", consent_status="confirmed", engagement_score=0,
-            source="manual", pipeline_stage="nuevo", last_interaction=None,
+            source="manual", pipeline_stage="nuevo", last_interaction=None, contact_role=None,
             created_at=datetime.now(timezone.utc),
         )
         contact.name = "Ana"

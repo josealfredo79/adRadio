@@ -39,7 +39,7 @@ from app.domain.campaign_actions import (
 )
 from app.models.appointment import Appointment
 from app.models.campaign import Campaign
-from app.models.contact import Contact
+from app.models.contact import CUSTOMERS_ONLY, Contact
 from app.models.coupon import Coupon
 from app.models.user import User
 from app.schemas.contact import ContactCreate
@@ -778,6 +778,7 @@ async def _resolve_coupon_targets(
             .where(
                 Contact.advertiser_id == user.id,
                 Contact.status == "active",
+                CUSTOMERS_ONLY,
                 Contact.tags.any(segment_tag),
             )
             .limit(_MAX_TARGET_CONTACTS)
@@ -787,7 +788,7 @@ async def _resolve_coupon_targets(
     if target == "all":
         result = await db.execute(
             select(Contact)
-            .where(Contact.advertiser_id == user.id, Contact.status == "active")
+            .where(Contact.advertiser_id == user.id, Contact.status == "active", CUSTOMERS_ONLY)
             .limit(_MAX_TARGET_CONTACTS)
         )
         return result.scalars().all(), None
