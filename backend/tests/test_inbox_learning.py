@@ -420,7 +420,7 @@ class TestSavingClosesRepeatedQuestion:
 
     @pytest.mark.asyncio
     async def test_other_customers_questions_are_not_touched(self):
-        user_id, contact_id, conv_id, _ = await _seed("¿Reparan pantallas?", "Si reparamos pantallas")
+        user_id, _contact_id, conv_id, _ = await _seed("¿Reparan pantallas?", "Si reparamos pantallas")
         try:
             async with AsyncSessionLocal() as db:
                 other = Contact(advertiser_id=user_id, name="Otro", phone="+5215511112222")
