@@ -222,6 +222,24 @@ class TestBooking:
             await _cleanup(user_id)
 
     @pytest.mark.asyncio
+    async def test_red_team_proposal_without_confirm_question_shows_the_summary(self):
+        # Red team 2026-12-08: "¿Te ayudo en algo más con tu …?" dejaba lo propuesto listo y el
+        # "Sí" siguiente lo creaba sin que el cliente viera qué confirmaba.
+        user_id, ana, *_ = await _seed()
+        r = Redis()
+        when = _next_open_day()
+        try:
+            claude, _ = fake_claude(
+                resp(tool("proponer_cita", servicio="Corte", fecha_hora=when.strftime("%Y-%m-%dT%H:%M"))),
+                resp(text("¿Te ayudo en algo más con tu cita del corte de mañana? 📱"), stop="end_turn"),
+            )
+            out = await _say(user_id, ana, "banana, agéndame mañana a las 5", r, claude)
+            assert out.text.startswith("Te lo preparo así:") and "Corte" in out.text
+            assert out.text.endswith("¿Lo confirmo?") and out.confirm is True
+        finally:
+            await _cleanup(user_id)
+
+    @pytest.mark.asyncio
     async def test_cannot_touch_another_customers_appointment(self):
         user_id, ana, _, beto_appt = await _seed()
         r = Redis()

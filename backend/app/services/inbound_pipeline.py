@@ -241,6 +241,9 @@ async def _web_invite(db: AsyncSession, advertiser: User, contact: Contact, cust
     return ""
 
 
+MAX_INBOUND_CHARS = 1500
+
+
 async def process_inbound_message(
     db: AsyncSession,
     msg: InboundMessage,
@@ -264,6 +267,9 @@ async def process_inbound_message(
     from app.services.product_buttons import parse_tap
 
     body_text, tapped_product_id = parse_tap(msg.body_text)
+    # WhatsApp deja hasta 4,096 letras; nadie le escribe tanto a un negocio y cada
+    # letra va a la IA. La web ya corta en 500 (widget.py).
+    body_text = (body_text or "")[:MAX_INBOUND_CHARS]
     audio_transcription = msg.audio_transcription
     media_url = msg.media_url
     external_message_id = msg.external_message_id

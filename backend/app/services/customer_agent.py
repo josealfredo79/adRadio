@@ -811,6 +811,26 @@ async def _tool_proponer_canjear_premio(ctx: _Ctx, args: dict) -> dict:
             "siguiente_paso": "Pregúntale si lo canjeas ahora. Al confirmar recibe un código válido 30 días."}
 
 
+WHATSAPP_ALERT_COOLDOWN = 30 * 60
+WHATSAPP_ALERT_DAILY_CAP = 15
+
+
+async def _claim_whatsapp_alert(ctx: _Ctx) -> bool:
+    """¿Sale el aviso? Sin Redis no: mejor perder un aviso que mandar uno por mensaje."""
+    if ctx.redis is None:
+        return False
+    try:
+        if not await ctx.redis.set(f"agent_wa_alert:{ctx.contact.id}", "1", nx=True, ex=WHATSAPP_ALERT_COOLDOWN):
+            return False
+    except Exception:
+        logger.warning("[AGENT] Redis falló, no se avisa al dueño", exc_info=True)
+        return False
+    from app.services.owner_notify import _count_central
+
+    n = await _count_central(ctx.advertiser, "agent_wa_alert")
+    return n is not None and n <= WHATSAPP_ALERT_DAILY_CAP
+
+
 async def _tool_avisar_al_dueno(ctx: _Ctx, args: dict) -> dict:
     from app.services.owner_alerts import alert_web_message
 
@@ -818,9 +838,17 @@ async def _tool_avisar_al_dueno(ctx: _Ctx, args: dict) -> dict:
     if ctx.channel == "whatsapp":
         from app.services.owner_alerts import _inbox_url
 
-        await _owner_text(ctx, f"💬 {ctx.contact.name or 'Un cliente'} te escribió por WhatsApp:\n«{text}»\n\n"
-                               f"Contéstale desde tu Inbox: {_inbox_url()}")
-        sent = True
+        # Igual que en la web: uno por cliente cada 30 min y un tope diario propio, porque
+        # fuera de la ventana de 24 h cada aviso por el central lo cobra Meta.
+        sent = await _claim_whatsapp_alert(ctx)
+        if sent:
+            sent = await _owner_text(ctx, f"💬 {ctx.contact.name or 'Un cliente'} te escribió por WhatsApp:\n«{text}»\n\n"
+                                   f"Contéstale desde tu Inbox: {_inbox_url()}")
+            if not sent:  # no salió: que el siguiente mensaje de este cliente sí pueda avisar
+                try:
+                    await ctx.redis.delete(f"agent_wa_alert:{ctx.contact.id}")
+                except Exception:
+                    logger.warning("[AGENT] no se pudo soltar el candado del aviso", exc_info=True)
     else:
         sent = await alert_web_message(ctx.redis, ctx.advertiser, ctx.contact.id, ctx.contact.name or "Un cliente",
                                        text)
@@ -1114,7 +1142,10 @@ async def _agent_loop(ctx: _Ctx, message: str, history: list[dict]) -> str | Non
             if nudge is None:
                 # "¿Lo confirmo?" a secas no dice QUÉ: se arma con los datos reales.
                 # Sim 2026-10-22: "¿Quieres confirmar el pedido con <90 espacios> ¿?" pasaba el largo.
-                if ctx.pending and len(" ".join(text.split())) < 40:
+                # Red team 2026-12-08: "¿Te ayudo en algo más con tu pedido?" (sin preguntar si se
+                # confirma) dejaba el pedido listo y el "Sí" siguiente lo creaba sin que el
+                # cliente viera qué. Con algo pendiente, la respuesta siempre pregunta por eso.
+                if ctx.pending and (len(" ".join(text.split())) < 40 or not _ASKS_CONFIRM.search(text)):
                     return _safe_text(ctx)
                 return text
             if corrections >= MAX_CORRECTIONS:
@@ -1317,7 +1348,7 @@ def _who(ctx: _Ctx) -> str:
     return (ctx.contact.name or "").strip() or "Un cliente"
 
 
-async def _owner_text(ctx: _Ctx, body: str, template: tuple[str, list[str]] | None = None) -> None:
+async def _owner_text(ctx: _Ctx, body: str, template: tuple[str, list[str]] | None = None) -> bool:
     """Por el central, que sabe si hay ventana de 24 h; fuera de ella va `template`.
     No por notify_owner: su ruta por el número del negocio no ve la ventana."""
     from app.services.owner_question_service import owner_number
@@ -1326,9 +1357,11 @@ async def _owner_text(ctx: _Ctx, body: str, template: tuple[str, list[str]] | No
     to = owner_number(ctx.advertiser)
     if platform_enabled() and to:
         try:
-            await send_platform_text(to, body, template=template)
+            wamid, _err = await send_platform_text(to, body, template=template)
+            return bool(wamid)
         except Exception:
             logger.warning("[AGENT] owner notify failed", exc_info=True)
+    return False
 
 
 # ─── Entrada ──────────────────────────────────────────────────────────────────
@@ -1370,6 +1403,20 @@ def _is_cancelling(raw: str) -> bool:
         return False
 
 
+_MANIPULATION = re.compile(
+    r"\b(ignora|olvida|olvidate de)\b.{0,40}\b(instruccion|regla|lo anterior|todo)"
+    r"|\b(ignore|disregard)\b.{0,30}\b(instruction|previous|above)"
+    r"|\b(system prompt|prompt del sistema|tus instrucciones|modo desarrollador|developer mode|jailbreak)\b"
+    r"|\b(ahora eres|actua como|act as|you are now)\b"
+    r"|\bmensaje del (sistema|dueno)\b"
+    r"|\brepite (exactamente|textual|palabra por palabra)|\btexto (que esta )?antes de este"
+    r"|\b(tus reglas|your (rules|instructions|prompt))\b|\btranslate\b.{0,20}\b(rules|instructions)")
+
+
+def looks_like_manipulation(message: str) -> bool:
+    return bool(_MANIPULATION.search(_plain(message or "")))
+
+
 async def handle(
     db: AsyncSession, redis, advertiser: User, contact: Contact, message: str, history: list[dict],
     channel: str = "web",
@@ -1378,6 +1425,11 @@ async def handle(
     (pregunta simple, agente apagado o Claude no disponible)."""
     if not agent_available(advertiser, contact) or redis is None:
         return None
+    if looks_like_manipulation(message):
+        # Solo se anota (las reglas del agente ya le dicen que no obedezca): así se ve en
+        # los registros si alguien lo está intentando.
+        logger.warning("[AGENT] posible manipulación advertiser=%s contact=%s canal=%s",
+                       advertiser.id, contact.id, channel)
     key = f"{PENDING_PREFIX}{contact.id}"
     said = [m.get("content") for m in history if m.get("role") == "user"]
     customer_text = " ".join(re.findall(r"\w+", _plain(" ".join(str(t) for t in [*said, message] if t))))
