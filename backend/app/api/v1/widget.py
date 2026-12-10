@@ -255,7 +255,11 @@ async def widget_chat(
 
     from app.services.appointment_booking_service import handle_appointment_booking
     from app.services.catalog_service import handle_catalog_query
-    from app.services.widget_order_service import handle_widget_order
+    from app.services.widget_order_service import (
+        answers_pending_order,
+        drop_pending_orders,
+        handle_widget_order,
+    )
 
     # Catalog query is checked first — narrowest, read-only, never creates a
     # row. Appointment intent is checked before order intent — some
@@ -266,17 +270,23 @@ async def widget_chat(
     # o falla, sigue la cadena de siempre.
     channel_reply = None
     confirm = False
-    if contact is not None and not unverified:
+    from_order = False
+    # Pedido del respaldo a medias (la IA falló antes) y el cliente contesta su
+    # paso: lo termina el respaldo, no la IA, que no sabe de ese pedido.
+    if await answers_pending_order(db, user, contact, message, redis):
+        channel_reply = await handle_widget_order(db, user, contact, message)
+        from_order = channel_reply is not None
+    if channel_reply is None and contact is not None and not unverified:
         from app.services.customer_agent import handle as agent_handle
 
         agent_reply = await agent_handle(db, redis, user, contact, message, history)
         if agent_reply is not None:
             channel_reply, confirm = agent_reply.text, agent_reply.confirm
+            await drop_pending_orders(db, user, contact)
     if channel_reply is None:
         channel_reply = await handle_catalog_query(db, user, message)
     if channel_reply is None:
         channel_reply = await handle_appointment_booking(db, user, contact, message, redis, channel="widget")
-    from_order = False
     if channel_reply is None:
         channel_reply = await handle_widget_order(db, user, contact, message)
         from_order = channel_reply is not None

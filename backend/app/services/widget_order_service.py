@@ -123,6 +123,53 @@ async def handle_widget_order(
     return await _start(db, advertiser, contact, message)
 
 
+async def answers_pending_order(
+    db: AsyncSession, advertiser: User, contact: Contact | None, message: str, redis=None
+) -> bool:
+    """¿El mensaje contesta el paso del pedido de respaldo en curso? Entonces lo
+    toma el respaldo aunque la IA ya haya vuelto: el "Sí" a su "¿Lo confirmo?"
+    o el botón "Efectivo" no le dicen nada a la IA y el pedido se perdía sin
+    aviso (revisor 2026-12-10)."""
+    if contact is None:
+        return False
+    if redis is not None:
+        from app.services.appointment_booking_service import BOOKING_REDIS_PREFIX
+
+        # Cita a medias: su "Sí", su día o el botón con el nombre son de la cita,
+        # no del pedido (revisor 2026-12-10: un "Sí" a otra fecha mandaba el pedido).
+        if await redis.get(f"{BOOKING_REDIS_PREFIX}{advertiser.id}:{contact.id}"):
+            return False
+    order = await _pending_order(db, advertiser, contact)
+    if order is None:
+        return False
+    if _is_cancel(message):
+        return True
+    if order.state == "confirming":
+        return _yes_no(message) is not None
+    if order.state == "collecting_payment":
+        return _payment_choice(message) is not None
+    if order.state == "collecting_name":
+        return _looks_like_name(message)
+    if order.state == "collecting_address":
+        return len(message.strip()) >= 4 and "?" not in message and "¿" not in message \
+            and _yes_no(message) is None and not detect_order_intent(message)
+    # collecting_items: solo si nombra un producto del catálogo.
+    return bool(match_products_in_text(await get_active_products(db, advertiser.id), message))
+
+
+async def drop_pending_orders(db: AsyncSession, advertiser: User, contact: Contact) -> None:
+    """La IA tomó la plática: el pedido de respaldo a medias se cancela para que
+    un "Sí" posterior (dirigido a la IA) no lo mande ni avise dos veces."""
+    await db.execute(
+        update(Order)
+        .where(Order.advertiser_id == advertiser.id, Order.contact_id == contact.id,
+               Order.state.in_(IN_PROGRESS))
+        .values(state="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+
+
 async def order_quick_replies(
     db: AsyncSession, advertiser: User, contact: Contact | None
 ) -> tuple[list[dict], bool]:
@@ -323,7 +370,11 @@ async def _advance(
     )
     await db.commit()
     if changed.rowcount != 1:
-        return "¡Listo! Tu pedido ya está enviado 👍"
+        await db.refresh(order)
+        if order.state == "confirmed":
+            return "¡Listo! Tu pedido ya está enviado 👍"
+        # Lo canceló otro mensaje casi al mismo tiempo: no decir que se envió.
+        return "Ese pedido ya no estaba activo, no lo mandé 🙏 Si lo quieres, dime qué te gustaría pedir."
     await db.refresh(order)
 
     total = await order_total(db, order)

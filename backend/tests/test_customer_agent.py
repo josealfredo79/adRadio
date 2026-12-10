@@ -697,6 +697,77 @@ class TestFallback:
             await _cleanup(user_id)
 
 
+class TestFallbackOrderWhenTheAgentComesBack:
+    """Revisor 2026-12-10: el respaldo dejó el pedido en "¿Lo confirmo?", la IA
+    volvió y el "Sí" se lo contestaba la IA; el pedido quedaba sin mandar."""
+
+    async def _chat(self, user_id, ana, r, message, claude):
+        session = str(uuid.uuid4())
+        r.store[f"{SESSION_CONTACT_REDIS_PREFIX}{user_id}:{session}"] = str(ana)
+        req = Request({"type": "http", "method": "POST", "path": "/api/v1/widget/chat/x", "headers": [],
+                       "client": (f"test-{uuid.uuid4()}", 1), "query_string": b""})
+        with claude, patch("app.services.realtime.publish_conversation_event", AsyncMock()), \
+                patch("app.services.widget_order_service._notify_owner", new_callable=AsyncMock) as notify:
+            async with AsyncSessionLocal() as db:
+                out = await widget_chat(request=req, advertiser_id=user_id,
+                                        body={"message": message, "session_id": session}, db=db, redis=r)
+        return out, notify
+
+    async def _states(self, ana):
+        async with AsyncSessionLocal() as db:
+            return [o.state for o in (await db.execute(select(Order).where(Order.contact_id == ana))).scalars()]
+
+    @pytest.mark.asyncio
+    async def test_yes_to_the_fallback_summary_sends_it(self):
+        user_id, ana, *_ = await _seed()
+        try:
+            async with AsyncSessionLocal() as db:
+                db.add(Order(advertiser_id=user_id, contact_id=ana, order_number=1, state="confirming",
+                             items_raw="2 tacos", customer_name="Ana", payment_method="Efectivo"))
+                await db.commit()
+            claude, client = fake_claude(resp(text("¿En qué te ayudo?"), stop="end_turn"))
+            out, notify = await self._chat(user_id, ana, Redis(), "Sí", claude)
+            assert await self._states(ana) == ["confirmed"] and notify.await_count == 1, out["reply"]
+            client.messages.create.assert_not_called()
+        finally:
+            await _cleanup(user_id)
+
+    @pytest.mark.asyncio
+    async def test_yes_during_an_open_booking_is_not_for_the_order(self):
+        # Revisor 2026-12-10: "¿Quieres intentar con otra fecha?" → "Sí" mandaba el pedido.
+        from app.services.appointment_booking_service import BOOKING_REDIS_PREFIX
+        from app.services.widget_order_service import answers_pending_order
+
+        user_id, ana, *_ = await _seed()
+        r = Redis()
+        try:
+            async with AsyncSessionLocal() as db:
+                db.add(Order(advertiser_id=user_id, contact_id=ana, order_number=1, state="confirming",
+                             items_raw="2 tacos", customer_name="Ana", payment_method="Efectivo"))
+                await db.commit()
+                user, contact = await db.get(User, user_id), await db.get(Contact, ana)
+                assert await answers_pending_order(db, user, contact, "Sí", r) is True
+                r.store[f"{BOOKING_REDIS_PREFIX}{user_id}:{ana}"] = '{"step": "date"}'
+                assert await answers_pending_order(db, user, contact, "Sí", r) is False
+        finally:
+            await _cleanup(user_id)
+
+    @pytest.mark.asyncio
+    async def test_another_action_goes_to_the_agent_and_drops_the_fallback_order(self):
+        user_id, ana, *_ = await _seed()
+        try:
+            async with AsyncSessionLocal() as db:
+                db.add(Order(advertiser_id=user_id, contact_id=ana, order_number=1, state="collecting_name",
+                             items_raw="2 tacos"))
+                await db.commit()
+            claude, _ = fake_claude(resp(text("¿Para qué día? 🙂"), stop="end_turn"))
+            out, notify = await self._chat(user_id, ana, Redis(), "mejor quiero agendar una cita", claude)
+            assert out["reply"] == "¿Para qué día? 🙂" and await self._states(ana) == ["cancelled"]
+            notify.assert_not_called()
+        finally:
+            await _cleanup(user_id)
+
+
 class TestProductSearch:
     """Visto en prod 2026-10-15: "los que tengas" buscaba "los"/"que"/"tengas",
     no encontraba nada y el agente decía que el negocio no tenía productos."""
