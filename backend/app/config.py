@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     # Lleva "1" porque Meta no deja reusar el nombre de una plantilla borrada.
     IARADIO_CANCEL_TEMPLATE_NAME: str = "cancelacion_cliente_dueno1"
     IARADIO_OWNER_TEMPLATE_LANG: str = "es_MX"
+    # Avisos técnicos al dueño de IaRadio (chequeo diario, health_check.py).
+    IARADIO_ALERT_TEMPLATE_NAME: str = "alerta_iaradio"
     # Plantilla de AUTENTICACIÓN (botón "Copiar código") para que el cliente
     # entre a su cuenta /mi con su número. Ver docs/NUMERO_CENTRAL_IARADIO.md.
     IARADIO_OTP_TEMPLATE_NAME: str = "codigo_acceso"

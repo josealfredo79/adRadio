@@ -1068,6 +1068,27 @@ def send_owner_morning_digests():
 
 
 @celery_app.task
+def daily_health_check():
+    """Celery Beat, 8 am México: chequeo de salud y aviso al dueño de IaRadio
+    solo si algo está raro (lunes: "todo bien"). Ver health_check.py."""
+    async def _run():
+        import redis.asyncio as aioredis
+
+        from app.config import settings
+        from app.database import CeleryAsyncSessionLocal as AsyncSessionLocal
+        from app.services.health_check import daily_check
+
+        redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        try:
+            async with AsyncSessionLocal() as db:
+                await daily_check(db, redis)
+        finally:
+            await redis.aclose()
+
+    run_async(_run())
+
+
+@celery_app.task
 def poll_meta_quality_ratings():
     """Celery Beat: refresh the real quality_rating (GREEN/YELLOW/RED) from
     Meta's Graph API for every connected advertiser. The webhook

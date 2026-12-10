@@ -3,7 +3,7 @@ Celery application configuration.
 """
 from celery import Celery
 from celery.schedules import crontab
-from celery.signals import worker_ready
+from celery.signals import after_setup_logger, worker_ready
 
 # Force model loading so SQLAlchemy mappers resolve all relationships (e.g. User → KnowledgeBase)
 import app.models  # noqa: F401
@@ -63,6 +63,7 @@ celery_app.conf.update(
         "app.workers.tasks.send_followups": {"queue": "campaigns"},
         "app.workers.tasks.worker_heartbeat": {"queue": "campaigns"},
         "app.workers.tasks.send_whatsapp_guide_notices": {"queue": "campaigns"},
+        "app.workers.tasks.daily_health_check": {"queue": "campaigns"},
     },
 )
 
@@ -113,6 +114,11 @@ celery_app.conf.beat_schedule = {
         # 8:00 am en México (UTC-6 todo el año desde 2022); beat corre en UTC.
         "schedule": crontab(minute=0, hour=14),
     },
+    "daily-health-check": {
+        "task": "app.workers.tasks.daily_health_check",
+        # 8:00 am en México: IA, Voyage, Meta y errores (health_check.py).
+        "schedule": crontab(minute=0, hour=14),
+    },
     "send-whatsapp-guide-notices": {
         "task": "app.workers.tasks.send_whatsapp_guide_notices",
         # 9:00 am en México: "ya puedes conectar" y "abre tu WhatsApp Business".
@@ -123,6 +129,15 @@ celery_app.conf.beat_schedule = {
         "schedule": 1800.0,  # every 30 minutes — catches YELLOW before Meta fully flags the number
     },
 }
+
+
+@after_setup_logger.connect
+def _count_errors(**_):
+    """Celery reemplaza los handlers del logger raíz al arrancar: el contador
+    de errores (chequeo diario, error_counter.py) se pone después."""
+    from app.core.error_counter import install
+
+    install(settings.REDIS_URL)
 
 
 @worker_ready.connect

@@ -70,6 +70,10 @@ logging.basicConfig(
 )
 
 redact_http_client_logs()
+# Errores por día para el chequeo diario (health_check.py).
+from app.core.error_counter import install as _count_errors
+
+_count_errors(settings.REDIS_URL)
 logger = logging.getLogger(__name__)
 
 

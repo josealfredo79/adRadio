@@ -1,6 +1,6 @@
 # Vigilancia y autoarreglo de IaRadio
 
-Fecha: 2026-12-02 · Estado: aprobada · Fase A construida
+Fecha: 2026-12-02 · Estado: aprobada · Fases A y B construidas
 
 ## Qué y para quién
 Para el dueño de IaRadio: enterarse **antes que sus clientes** cuando algo se cae o está por
@@ -28,18 +28,22 @@ GitHub que nadie ve.
 5. Si falla el WhatsApp (Meta caído o llave vencida), entonces el correo llega igual. — prueba: `avisar.sh` contra servidor falso (WhatsApp 401 → correo igual sale; sin secretos → sale con error) ✅
 
 ### Fase B — Nivel 2: chequeo diario 8:00 am (Celery Beat, en el worker)
+Construida 2026-12-10 (`backend/app/services/health_check.py`, `backend/app/core/error_counter.py`,
+pruebas en `backend/tests/test_health_check.py`). Notas: el resumen va a los usuarios con rol admin
+(su teléfono de Configuración); los errores se agrupan por logger + archivo:línea + tipo de error,
+sin el texto del mensaje (puede traer datos de clientes); se manda una sola vez por día.
 6. Si un servicio de IA (Groq, Cloudflare, Gemini, Mistral) no contesta una pregunta mínima o su
    llave no sirve, entonces aparece en el resumen con qué hacer ("cambia la llave de X en
-   Railway"). — prueba: `test_daily_check_reports_dead_ai_key`
-7. Si quedan **menos de 2** servicios de IA funcionando, entonces es 🔴 urgente. — prueba: `test_daily_check_urgent_when_ai_chain_thin`
+   Railway"). — prueba: `test_daily_check_reports_dead_ai_key` ✅
+7. Si quedan **menos de 2** servicios de IA funcionando, entonces es 🔴 urgente. — prueba: `test_daily_check_urgent_when_ai_chain_thin` ✅
 8. Si la búsqueda (Voyage), la llave del número central de Meta o la calidad de algún número
-   (amarillo/rojo) fallan, entonces aparecen en el resumen. — prueba: `test_daily_check_voyage_meta_quality`
+   (amarillo/rojo) fallan, entonces aparecen en el resumen. — prueba: `test_daily_check_voyage_meta_quality` ✅
 9. Si en las últimas 24 h hubo errores del sistema, entonces el resumen dice cuántos, agrupados
-   por tipo (los 3 más frecuentes), **sin datos de clientes**. — prueba: `test_daily_check_groups_errors`
+   por tipo (los 3 más frecuentes), **sin datos de clientes**. — prueba: `test_daily_check_groups_errors` ✅
 10. Si todo está bien y no es lunes, entonces **no se manda nada**. Si es lunes, llega
-    "✅ IaRadio bien esta semana" con los números de la semana. — prueba: `test_daily_check_silent_when_ok`
+    "✅ IaRadio bien esta semana" con los números de la semana. — prueba: `test_daily_check_silent_when_ok` ✅
 11. Si algo falla, el resumen llega por el número central (texto libre si le escribió en 24 h;
-    si no, con la plantilla de alertas). — prueba: `test_daily_check_sends_to_admin`
+    si no, con la plantilla de alertas). — prueba: `test_daily_check_sends_to_admin` ✅
 
 ### Fase C — Nivel 3: arreglos preparados
 12. Si el chequeo diario encuentra un error de código nuevo (no uno de servicio externo), entonces
