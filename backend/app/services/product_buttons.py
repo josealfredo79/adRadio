@@ -24,7 +24,8 @@ YES, NO = "✅ Sí", "❌ No"
 CONFIRM_BUTTONS = [YES, NO]
 HOME, PICKUP = "🏠 A domicilio", "🏪 Recojo en tienda"
 DELIVERY_BUTTONS = [HOME, PICKUP]
-ORDER_IN_PROGRESS = ("pending_confirmation", "collecting_name", "collecting_address", "collecting_payment")
+ORDER_IN_PROGRESS = ("pending_confirmation", "collecting_items", "collecting_name", "collecting_address",
+                     "collecting_payment", "confirming")
 PAYMENT_BUTTONS = ["💵 Efectivo", "💳 Tarjeta", "🏦 Transferencia"]
 
 TAP_PREFIX = "want:"

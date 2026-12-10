@@ -276,8 +276,10 @@ async def widget_chat(
         channel_reply = await handle_catalog_query(db, user, message)
     if channel_reply is None:
         channel_reply = await handle_appointment_booking(db, user, contact, message, redis, channel="widget")
+    from_order = False
     if channel_reply is None:
         channel_reply = await handle_widget_order(db, user, contact, message)
+        from_order = channel_reply is not None
 
     if channel_reply is not None:
         reply = channel_reply
@@ -376,6 +378,15 @@ async def widget_chat(
             quick_replies = await booking_quick_replies(db, user, contact, redis)
         except Exception:
             logger.warning("[WIDGET-CHAT] quick replies failed", exc_info=True)
+    if from_order and not quick_replies:
+        # Pedido del respaldo (sin IA): pago, nombre y Sí/No con botones.
+        try:
+            from app.services.widget_order_service import order_quick_replies
+
+            quick_replies, order_confirm = await order_quick_replies(db, user, contact)
+            confirm = confirm or order_confirm
+        except Exception:
+            logger.warning("[WIDGET-CHAT] order quick replies failed", exc_info=True)
 
     return {"reply": reply, "session_id": session_id, "cards": cards, "needs_contact": needs_contact,
             "confirm": confirm, "quick_replies": quick_replies}

@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils'
 import SEO from '@/components/SEO'
 import PaymentInfoCard from '@/components/PaymentInfoCard'
 
-type OrderState = 'collecting_name' | 'collecting_address' | 'collecting_payment' | 'confirmed' | 'cancelled'
+type OrderState = 'collecting_items' | 'collecting_name' | 'collecting_address' | 'collecting_payment' | 'confirming'
+  | 'pending_confirmation' | 'confirmed' | 'cancelled'
 
 interface Order {
   id: string
@@ -25,7 +26,12 @@ interface Order {
   created_at: string
 }
 
-const STATE_LABELS: Record<OrderState, string> = {
+// Partial: un estado que la página no conozca (de WhatsApp o futuro) sale como "En proceso"
+// con el reloj, en vez de romper la lista entera.
+const STATE_LABELS: Partial<Record<OrderState, string>> = {
+  collecting_items: 'Recabando qué quiere',
+  pending_confirmation: 'Esperando su sí',
+  confirming: 'Esperando su sí',
   collecting_name: 'Recabando nombre',
   collecting_address: 'Recabando dirección',
   collecting_payment: 'Recabando pago',
@@ -33,7 +39,9 @@ const STATE_LABELS: Record<OrderState, string> = {
   cancelled: 'Cancelado',
 }
 
-const STATE_COLORS: Record<OrderState, string> = {
+const PENDING_COLOR = 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300'
+
+const STATE_COLORS: Partial<Record<OrderState, string>> = {
   collecting_name: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',
   collecting_address: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300',
   collecting_payment: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
@@ -41,7 +49,7 @@ const STATE_COLORS: Record<OrderState, string> = {
   cancelled: 'bg-muted text-muted-foreground',
 }
 
-const STATE_ICON: Record<OrderState, React.FC<{ className?: string }>> = {
+const STATE_ICON: Partial<Record<OrderState, React.FC<{ className?: string }>>> = {
   collecting_name: Clock,
   collecting_address: Clock,
   collecting_payment: Clock,
@@ -174,7 +182,7 @@ export default function OrdersPage() {
         ) : (
           <ul className="divide-y divide-border">
             {filtered.map((order) => {
-              const Icon = STATE_ICON[order.state]
+              const Icon = STATE_ICON[order.state] ?? Clock
               const isOpen = expanded === order.id
               const isPending = !['confirmed', 'cancelled'].includes(order.state)
               return (
@@ -196,8 +204,8 @@ export default function OrdersPage() {
                         <span className="font-semibold text-foreground text-sm">
                           #{order.order_number}
                         </span>
-                        <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATE_COLORS[order.state])}>
-                          {STATE_LABELS[order.state]}
+                        <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATE_COLORS[order.state] ?? PENDING_COLOR)}>
+                          {STATE_LABELS[order.state] ?? 'En proceso'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-muted-foreground truncate">

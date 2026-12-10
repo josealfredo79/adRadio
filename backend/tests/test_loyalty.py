@@ -214,7 +214,8 @@ class TestAutomaticStamps:
                 await db.commit()
                 user, contact = await db.get(User, user_id), await db.get(Contact, ana)
                 with patch("app.services.widget_order_service._notify_owner", AsyncMock()):
-                    reply = await _advance(db, user, contact, order, "Efectivo")
+                    assert "¿Lo confirmo?" in await _advance(db, user, contact, order, "Efectivo")
+                    reply = await _advance(db, user, contact, order, "Sí")
             assert "Pedido #0001 enviado" in reply and "Sumaste un sello" not in reply
             assert await _stamps(ana) == []
         finally:

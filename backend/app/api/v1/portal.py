@@ -63,9 +63,11 @@ ACTIVE_APPOINTMENT_STATUSES = ("pending", "confirmed")
 PROMO_CAMPAIGN_TYPES = ("promo", "launch", "event")
 PROMO_LOOKBACK = timedelta(days=30)
 ORDER_STATE_LABELS = {
+    "collecting_items": "En proceso",
     "collecting_name": "En proceso",
     "collecting_address": "En proceso",
     "collecting_payment": "En proceso",
+    "confirming": "En proceso",
     # IaRadio no lo confirma: el negocio le escribe al cliente (spec 2026-10-21).
     "confirmed": "Enviado al negocio",
     "cancelled": "Cancelado",
@@ -75,7 +77,7 @@ ORDER_STATE_LABELS = {
 def _order_state_label(o: Order, now: datetime) -> str:
     """Un pedido a medias que ya no se retoma (ver ORDER_RESUME_WINDOW) no
     está "en proceso" — el cliente lo dejó; decirle la verdad."""
-    if o.state.startswith("collecting_") and o.created_at and o.created_at <= now - ORDER_RESUME_WINDOW:
+    if (o.state.startswith("collecting_") or o.state == "confirming") and o.created_at and o.created_at <= now - ORDER_RESUME_WINDOW:
         return "Sin terminar"
     return ORDER_STATE_LABELS.get(o.state, o.state)
 

@@ -41,7 +41,7 @@ class OrderStateUpdate(BaseModel):
 
 @router.get("")
 async def list_orders(
-    state: str | None = Query(None, description="Filter by state: collecting_name, collecting_address, collecting_payment, confirmed, cancelled"),
+    state: str | None = Query(None, description="Filter by state: collecting_items, collecting_name, collecting_address, collecting_payment, confirming, confirmed, cancelled"),
     limit: int = Query(50, le=200),
     offset: int = Query(0, ge=0),
     current_user: User = Depends(get_current_user),

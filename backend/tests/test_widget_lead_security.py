@@ -79,9 +79,10 @@ async def _finish_order(user_id, contact_id, redis, session="s1"):
         await db.commit()
     with patch("app.services.widget_order_service._notify_owner", AsyncMock()), \
             patch("app.services.realtime.publish_conversation_event", AsyncMock()):
-        async with AsyncSessionLocal() as db:
-            out = await widget_chat(request=_request(), advertiser_id=user_id,
-                                    body={"message": "Efectivo", "session_id": session}, db=db, redis=redis)
+        for text in ("Efectivo", "Sí, confírmalo"):  # pago y luego el Sí del resumen
+            async with AsyncSessionLocal() as db:
+                out = await widget_chat(request=_request(), advertiser_id=user_id,
+                                        body={"message": text, "session_id": session}, db=db, redis=redis)
     return out["reply"]
 
 

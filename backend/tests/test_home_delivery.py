@@ -135,6 +135,8 @@ class TestOrderFlowsOfAlways:
                     reply = await handle_widget_order(db, user, contact, "Ana López")
                     assert "recoger en el local" in reply and "dirección" not in reply
                     reply = await handle_widget_order(db, user, contact, "Efectivo")
+                    assert "¿Lo confirmo?" in reply
+                    reply = await handle_widget_order(db, user, contact, "Sí")
             assert "Para recoger en el local" in reply
             [order] = await _orders(user_id)
             assert order.state == "confirmed" and not order.delivery_address

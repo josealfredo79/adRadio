@@ -409,6 +409,32 @@ class TestOrders:
             await _cleanup(user_id)
 
     @pytest.mark.asyncio
+    async def test_agent_order_cancels_a_half_done_fallback_order(self):
+        # Revisor 2026-12-09: si la IA vuelve a media plática y hace su pedido, el del
+        # cuestionario de respaldo no debe quedar abierto para que otro "Sí" lo mande.
+        user_id, ana, pastor, _ = await _seed()
+        r = Redis()
+        try:
+            async with AsyncSessionLocal() as db:
+                db.add(Order(advertiser_id=user_id, contact_id=ana, order_number=1, state="confirming",
+                             items_raw="2 tacos", customer_name="Ana", payment_method="Efectivo"))
+                await db.commit()
+            claude, _client = fake_claude(
+                resp(tool("proponer_pedido", productos=[{"producto_id": str(pastor), "cantidad": 2}],
+                          entrega="recoger")),
+                resp(text("2 tacos al pastor para recoger, $50. ¿Lo confirmo?"), stop="end_turn"),
+            )
+            await _say(user_id, ana, "mándame 2 de pastor para llevar", r, claude)
+            out = await _say(user_id, ana, "Sí, confírmalo", r)
+            assert "Pedido #0002" in out.text, out.text
+            async with AsyncSessionLocal() as db:
+                states = sorted(o.state for o in
+                                (await db.execute(select(Order).where(Order.contact_id == ana))).scalars().all())
+            assert states == ["cancelled", "confirmed"]
+        finally:
+            await _cleanup(user_id)
+
+    @pytest.mark.asyncio
     async def test_delivery_needs_an_address(self):
         user_id, ana, pastor, _ = await _seed(delivers_home=True)
         try:

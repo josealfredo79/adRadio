@@ -67,6 +67,27 @@ describe('OrdersPage', () => {
     expect(screen.getByText('Recabando pago')).toBeDefined()
   })
 
+  it('a web order waiting for its yes, or an unknown state, does not break the list', () => {
+    const queryClient = setupQueryClient()
+    queryClient.setQueryData(['orders', ''], {
+      items: [
+        { ...mockOrdersPage.items[1], id: '3', order_number: 'ORD-003', state: 'confirming' },
+        { ...mockOrdersPage.items[1], id: '4', order_number: 'ORD-004', state: 'plan_collecting_name' },
+      ],
+      total: 2,
+    })
+    render(
+      <HelmetProvider>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter><OrdersPage /></BrowserRouter>
+        </QueryClientProvider>
+      </HelmetProvider>
+    )
+    expect(screen.getByText('Esperando su sí')).toBeDefined()
+    expect(screen.getAllByText('En proceso').length).toBeGreaterThan(0)
+    expect(screen.getByText('#ORD-004')).toBeDefined()
+  })
+
   it('renders search input', () => {
     renderPage()
     const search = screen.getByPlaceholderText('Buscar por número, cliente, teléfono...')

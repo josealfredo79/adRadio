@@ -4,16 +4,22 @@ desde el endpoint del widget. No toca inbound_pipeline.py (el camino de
 producción de WhatsApp) — ver el plan de landing page/pedidos/citas para el
 razonamiento completo detrás de esta decisión.
 
-Estados: collecting_name → collecting_address → collecting_payment → confirmed.
-Más simple que el de WhatsApp (sin el paso inicial de confirmación Sí/No),
-porque el visitante ya escribió explícitamente lo que quiere pedir y ya dejó
-sus datos de contacto antes de llegar aquí.
+Estados: (collecting_items →) collecting_name → collecting_address →
+collecting_payment → confirming → confirmed | cancelled.
+
+Es el respaldo cuando la IA no contesta (customer_agent cae aquí), así que no
+acepta cualquier texto: el nombre tiene que parecer nombre, el pago es una de
+tres opciones y antes de mandarlo enseña el resumen con "¿Lo confirmo?"
+(simulación 2026-12-09: salió un pedido con nombre "mejor que sean 2 micas" y
+pago "Sí").
 """
 import asyncio
 import logging
+import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -32,11 +38,63 @@ logger = logging.getLogger(__name__)
 # (ej. "me interesa la promo" se guardaba como dirección de entrega) — y con
 # el portal del cliente, volver días después al chat es lo normal.
 ORDER_RESUME_WINDOW = timedelta(hours=2)
+JUST_SENT_WINDOW = timedelta(minutes=5)
+
+IN_PROGRESS = ("collecting_items", "collecting_name", "collecting_address", "collecting_payment", "confirming")
+PAYMENT_OPTIONS = ("Efectivo", "Tarjeta", "Transferencia")
+_PAYMENT_KEYS = {
+    "Efectivo": ("efectivo", "cash", "contado"),
+    "Tarjeta": ("tarjeta", "debito", "credito"),
+    "Transferencia": ("transfer", "deposito", "spei"),
+}
+_CANCEL = {"cancelar", "cancela", "cancelalo", "cancelala", "olvidalo"}
+_VAGUE_WORDS = {
+    "quiero", "quisiera", "queria", "me", "gustaria", "hacer", "un", "una", "el", "la", "lo", "pedido", "pedir",
+    "ordenar", "orden", "apartar", "aparta", "apartame", "comprar", "algo", "hola", "buenas", "buenos", "dias",
+    "tardes", "noches", "por", "favor", "porfa", "puedo", "se", "puede", "si", "como", "para", "de", "a", "mi",
+}
+_NOT_A_NAME = {
+    "si", "no", "ok", "va", "sale", "dale", "claro", "gracias", "mejor", "quiero", "sean", "cambia", "cambiar",
+    "mas", "menos", "otro", "otra", "cuanto", "cuesta", "precio", "que", "pedido", "efectivo", "tarjeta",
+    "transferencia", "hola", "nel", "listo", "cancelar", "nada", "nose", "nombre", "prueba", "test",
+}
+
+_LAUGH = re.compile(r"(j[aeiou]){2,}j?|(h[aeiou]){2,}h?|x+d+|lol|mm+|e+h*|a+h*")
+
+ASK_ITEMS = "¡Con gusto! 🛒 ¿Qué te gustaría pedir? Escríbelo o toca un producto 👇"
+ASK_NAME_AGAIN = (
+    "Solo necesito tu nombre para el pedido 🙂 ¿A qué nombre va? (por ejemplo: Ana López)\n"
+    "Si quieres cambiar lo que pediste, escribe *cancelar* y empezamos de nuevo."
+)
+CANCELLED_REPLY = "Listo, cancelé el pedido 👍 ¿Te ayudo con algo más?"
 
 NEEDS_CONTACT_REPLY = (
     "¡Con gusto te ayudo con tu pedido! 🛒 Para confirmártelo solo necesito tu "
     "nombre y tu WhatsApp — déjalos aquí abajo 👇"
 )
+
+
+async def _pending_order(db: AsyncSession, advertiser: User, contact: Contact) -> Order | None:
+    result = await db.execute(
+        select(Order).where(
+            Order.advertiser_id == advertiser.id,
+            Order.contact_id == contact.id,
+            Order.state.in_(IN_PROGRESS),
+            Order.created_at > datetime.now(timezone.utc) - ORDER_RESUME_WINDOW,
+        ).order_by(Order.created_at.desc())
+    )
+    return result.scalars().first()
+
+
+async def _just_sent(db: AsyncSession, advertiser: User, contact: Contact) -> Order | None:
+    return (await db.execute(
+        select(Order).where(
+            Order.advertiser_id == advertiser.id,
+            Order.contact_id == contact.id,
+            Order.state == "confirmed",
+            Order.confirmed_at > datetime.now(timezone.utc) - JUST_SENT_WINDOW,
+        ).order_by(Order.confirmed_at.desc())
+    )).scalars().first()
 
 
 async def handle_widget_order(
@@ -45,17 +103,16 @@ async def handle_widget_order(
     """Returns a reply to send instead of the RAG bot, or None if this message
     isn't order-related and the widget should fall through to answer_with_rag."""
     if contact:
-        result = await db.execute(
-            select(Order).where(
-                Order.advertiser_id == advertiser.id,
-                Order.contact_id == contact.id,
-                Order.state.not_in(["confirmed", "cancelled"]),
-                Order.created_at > datetime.now(timezone.utc) - ORDER_RESUME_WINDOW,
-            ).order_by(Order.created_at.desc())
-        )
-        pending_order = result.scalars().first()
+        pending_order = await _pending_order(db, advertiser, contact)
         if pending_order:
             return await _advance(db, advertiser, contact, pending_order, message)
+
+    if contact and _yes_no(message) is True:
+        # Un "Sí" de más (doble toque) justo después de mandarlo: sin esto lo
+        # contestaba el bot normal y se inventaba otro resumen (simulación 2026-12-09).
+        sent = await _just_sent(db, advertiser, contact)
+        if sent is not None:
+            return f"¡Listo! Tu pedido #{sent.order_number:04d} ya está enviado 👍"
 
     if not detect_order_intent(message):
         return None
@@ -66,20 +123,105 @@ async def handle_widget_order(
     return await _start(db, advertiser, contact, message)
 
 
+async def order_quick_replies(
+    db: AsyncSession, advertiser: User, contact: Contact | None
+) -> tuple[list[dict], bool]:
+    """Botones del paso del pedido en curso (chat web: tocar en vez de
+    escribir) y si toca mostrar Sí/No para confirmarlo."""
+    if contact is None:
+        return [], False
+    order = await _pending_order(db, advertiser, contact)
+    if order is None:
+        return [], False
+    if order.state == "confirming":
+        return [], True
+    if order.state == "collecting_payment":
+        return [{"label": p, "value": p} for p in PAYMENT_OPTIONS], False
+    if order.state == "collecting_name":
+        name = (contact.name or "").strip()
+        if _looks_like_name(name):
+            return [{"label": name, "value": name}], False
+    if order.state == "collecting_items":
+        products = await get_active_products(db, advertiser.id)
+        return [{"label": p.name[:30], "value": p.name} for p in products[:4]], False
+    return [], False
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-zñ0-9]+", _plain(text))
+
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFD", (text or "").lower())
+    return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+
+def _is_cancel(message: str) -> bool:
+    words = set(_words(message))
+    return bool(words & _CANCEL) and len(words) <= 4
+
+
+def _is_vague(message: str) -> bool:
+    """"quiero hacer un pedido": no dice qué. Hay que preguntarlo."""
+    return not [w for w in _words(message) if w not in _VAGUE_WORDS]
+
+
+def _looks_like_name(text: str) -> bool:
+    """Un nombre de persona, no "sí", "mejor que sean 2 micas" ni una pregunta
+    (simulación 2026-12-09: el respaldo guardaba cualquier mensaje como nombre)."""
+    text = (text or "").strip()
+    words = _words(text)
+    if not words or len(words) > 5 or len(text) > 40:
+        return False
+    if any(ch.isdigit() for ch in text) or "?" in text or "¿" in text:
+        return False
+    if any(_LAUGH.fullmatch(w) for w in words):
+        return False
+    return not (set(words) & _NOT_A_NAME or detect_order_intent(text))
+
+
+def _payment_choice(message: str) -> str | None:
+    lowered = _plain(message)
+    for option, keys in _PAYMENT_KEYS.items():
+        if any(k in lowered for k in keys):
+            return option
+    return None
+
+
+def _yes_no(message: str) -> bool | None:
+    from app.services.customer_agent import _clean_yes_no
+
+    answer = _clean_yes_no(message)
+    if answer is None and (_words(message) or [""])[0] in ("no", "nel"):
+        return False
+    return answer
+
+
 async def _start(db: AsyncSession, advertiser: User, contact: Contact, message: str) -> str:
     count_result = await db.execute(
         select(func.count()).select_from(Order).where(Order.advertiser_id == advertiser.id)
     )
     order_count = count_result.scalar() or 0
+    vague = _is_vague(message)
     order = Order(
         advertiser_id=advertiser.id,
         contact_id=contact.id,
-        items_raw=message.strip(),
-        state="collecting_name",
+        items_raw=None if vague else message.strip(),
+        state="collecting_items" if vague else "collecting_name",
         order_number=order_count + 1,
     )
     db.add(order)
+    if vague:
+        await db.commit()
+        return ASK_ITEMS
 
+    await _add_items(db, advertiser, order, message)
+    await db.commit()
+    return "¡Con gusto! 🛒 ¿A qué nombre va el pedido?"
+
+
+async def _add_items(db: AsyncSession, advertiser: User, order: Order, message: str) -> None:
+    await db.flush()
     active_products = await get_active_products(db, advertiser.id)
     matched = match_products_in_text(active_products, message)
     if matched:
@@ -93,20 +235,38 @@ async def _start(db: AsyncSession, advertiser: User, contact: Contact, message: 
             for product, qty in matched
         ])
 
-    await db.commit()
-    return "¡Con gusto! 🛒 ¿A qué nombre va el pedido?"
-
 
 async def _advance(
     db: AsyncSession, advertiser: User, contact: Contact, order: Order, message: str
 ) -> str:
     message = message.strip()
 
+    if order.state != "confirming" and _is_cancel(message):
+        order.state = "cancelled"
+        await db.commit()
+        return CANCELLED_REPLY
+
+    if order.state == "collecting_items":
+        answer = _yes_no(message)
+        if answer is False:
+            order.state = "cancelled"
+            await db.commit()
+            return CANCELLED_REPLY
+        if _is_vague(message) or answer is not None:
+            return ASK_ITEMS
+        order.items_raw = message
+        order.state = "collecting_name"
+        await _add_items(db, advertiser, order, message)
+        await db.commit()
+        return "¡Anotado! 🛒 ¿A qué nombre va el pedido?"
+
     if order.state == "collecting_name":
+        if not _looks_like_name(message):
+            return ASK_NAME_AGAIN
         order.customer_name = message
         order.state = "collecting_address"
         await db.commit()
-        first_name = message.split()[0] if message.split() else message
+        first_name = message.split()[0]
         if not advertiser.delivers_home:
             # Sin entrega a domicilio (o sin definir): no se pide dirección.
             order.state = "collecting_payment"
@@ -116,25 +276,77 @@ async def _advance(
         return f"Perfecto, {first_name} 👍 ¿Cuál es tu dirección de entrega? 📍"
 
     if order.state == "collecting_address":
+        if _yes_no(message) is not None or len(message) < 4:
+            return "¿Cuál es tu dirección de entrega? 📍 Calle, número y colonia"
         order.delivery_address = message
         order.state = "collecting_payment"
         await db.commit()
         return "¡Anotado! 📝 ¿Cómo prefieres pagar?\nResponde: *Efectivo*, *Tarjeta* o *Transferencia* 💳"
 
-    # order.state == "collecting_payment" — the only remaining transition
-    order.payment_method = message
-    order.state = "confirmed"
-    order.confirmed_at = datetime.now(timezone.utc)
+    if order.state == "collecting_payment":
+        choice = _payment_choice(message)
+        if choice is None:
+            return "¿Cómo prefieres pagar? Toca *Efectivo*, *Tarjeta* o *Transferencia* 👇"
+        order.payment_method = choice
+        order.state = "confirming"
+        await db.commit()
+        return await _summary(db, order)
+
+    # order.state == "confirming" — the only remaining transition
+    answer = _yes_no(message)
+    if answer is None:
+        return "¿Lo confirmo? Toca *Sí* o *No* 👇"
+    if answer is False:
+        # Mismo candado que el "Sí": si un "Sí" casi simultáneo ya lo mandó, no
+        # dejarlo como cancelado cuando al dueño ya le llegó el aviso.
+        cancelled = await db.execute(
+            update(Order)
+            .where(Order.id == order.id, Order.state == "confirming")
+            .values(state="cancelled")
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        if cancelled.rowcount != 1:
+            return "Tu pedido ya se había enviado 👍 Si quieres cambiarlo, escríbele al negocio."
+        return "Va, no lo mandé 👍 Si cambias de opinión, aquí estoy."
+
     from app.services.order_handoff import order_total, sent_to_business_text
 
+    # Candado: con doble toque en "Sí" llegan dos peticiones a la vez y solo la
+    # que cambia la fila avisa al dueño (cada aviso es una plantilla que Meta cobra).
     # Sin sello al pedir: se gana al cobrar ("Cobré $___"), así un pedido de broma no suma.
+    changed = await db.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.state == "confirming")
+        .values(state="confirmed", confirmed_at=datetime.now(timezone.utc))
+        .execution_options(synchronize_session=False)
+    )
     await db.commit()
+    if changed.rowcount != 1:
+        return "¡Listo! Tu pedido ya está enviado 👍"
+    await db.refresh(order)
 
     total = await order_total(db, order)
     await _notify_owner(advertiser, contact, order, total=total)
 
     # IaRadio solo entrega el pedido: sin "confirmado" ni datos de pago (spec 2026-10-21).
     return sent_to_business_text(advertiser, order, total)
+
+
+async def _summary(db: AsyncSession, order: Order) -> str:
+    """Lo mismo que el agente: resumen y "¿Lo confirmo?" antes de mandarlo."""
+    from app.services.order_handoff import order_total, pesos
+
+    total = await order_total(db, order)
+    total_line = f" · total aprox. {pesos(total)}" if total else ""
+    return (
+        "Te lo preparo así:\n"
+        f"🛒 {order.items_raw}{total_line}\n"
+        f"👤 {order.customer_name}\n"
+        f"📍 {where_line(order)}\n"
+        f"💳 {order.payment_method}\n"
+        "¿Lo confirmo?"
+    )
 
 
 def where_line(order: Order, prefix: str = "") -> str:

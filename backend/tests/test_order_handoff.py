@@ -74,7 +74,7 @@ async def _web_order(user_id, contact_id, pay="Transferencia", address="Calle Hi
         await handle_widget_order(db, user, contact, "quiero pedir 2 comidas corridas")
     with patch("app.core.email.send_new_order_email", new_callable=AsyncMock) as email, \
             central_wa() as wa:
-        steps = ["Juan Pérez"] + ([address] if address else []) + [pay]
+        steps = ["Juan Pérez"] + ([address] if address else []) + [pay, "Sí, confírmalo"]
         for step in steps:
             async with AsyncSessionLocal() as db:
                 user, contact = await db.get(User, user_id), await db.get(Contact, contact_id)
@@ -147,7 +147,8 @@ class TestShortLink:
                     f"{n} órdenes de enchiladas verdes con pollo y crema" for n in range(1, 9)))
             with patch("app.core.email.send_new_order_email", new_callable=AsyncMock), \
                     central_wa() as wa:
-                for step in ("Juan Pérez", "Calle Hidalgo 5, Barrio de San Pedro, junto a la tienda", "Transferencia"):
+                for step in ("Juan Pérez", "Calle Hidalgo 5, Barrio de San Pedro, junto a la tienda", "Transferencia",
+                             "Sí"):
                     async with AsyncSessionLocal() as db:
                         user, contact = await db.get(User, user_id), await db.get(Contact, contact_id)
                         await handle_widget_order(db, user, contact, step)

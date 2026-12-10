@@ -136,7 +136,14 @@ class TestHandleWidgetOrder:
                 async with AsyncSessionLocal() as db:
                     user = await db.get(User, user_id)
                     contact = await db.get(Contact, contact_id)
-                    reply3 = await handle_widget_order(db, user, contact, "Efectivo")
+                    summary = await handle_widget_order(db, user, contact, "Efectivo")
+                assert "¿Lo confirmo?" in summary and "Ana Torres" in summary and "Calle Falsa 123" in summary
+                assert not mock_email.called  # nada sale antes del Sí
+
+                async with AsyncSessionLocal() as db:
+                    user = await db.get(User, user_id)
+                    contact = await db.get(Contact, contact_id)
+                    reply3 = await handle_widget_order(db, user, contact, "Sí, confírmalo")
                 assert "enviado a tacos el primo" in reply3.lower() and "confirmado" not in reply3.lower()
                 assert "#0001" in reply3
 
@@ -162,8 +169,7 @@ class TestHandleWidgetOrder:
     @pytest.mark.asyncio
     async def test_pending_order_takes_priority_over_new_intent_detection(self):
         """Once an order is in progress, every message advances the state
-        machine regardless of its content — 'quiero pedir X' as an address
-        should be taken literally as the address, not re-trigger detection."""
+        machine — 'quiero pedir X' never re-triggers detection (a second order)."""
         user_id = await _seed_user(delivers_home=True)
         contact_id = await _seed_contact(user_id)
         try:
@@ -175,13 +181,13 @@ class TestHandleWidgetOrder:
                 user = await db.get(User, user_id)
                 contact = await db.get(Contact, contact_id)
                 reply = await handle_widget_order(db, user, contact, "quiero pedir que me lo lleven a mi casa")
-            assert "dirección" in reply.lower()
+            # No arranca otro pedido, y una frase de pedido no se guarda como nombre.
+            assert "nombre" in reply.lower()
 
             async with AsyncSessionLocal() as db:
-                order = (
-                    (await db.execute(select(Order).where(Order.advertiser_id == user_id))).scalars().first()
-                )
-            assert order.customer_name == "quiero pedir que me lo lleven a mi casa"
+                orders = (await db.execute(select(Order).where(Order.advertiser_id == user_id))).scalars().all()
+            assert len(orders) == 1
+            assert orders[0].customer_name is None and orders[0].state == "collecting_name"
         finally:
             await _cleanup([user_id])
 
@@ -209,6 +215,10 @@ class TestHandleWidgetOrder:
                     user = await db.get(User, user_id)
                     contact = await db.get(Contact, contact_id)
                     await handle_widget_order(db, user, contact, "Efectivo")
+                async with AsyncSessionLocal() as db:
+                    user = await db.get(User, user_id)
+                    contact = await db.get(Contact, contact_id)
+                    await handle_widget_order(db, user, contact, "Sí")
 
                 import asyncio
                 await asyncio.sleep(0.05)
@@ -342,5 +352,157 @@ class TestStalePendingOrder:
                 order = await db.get(Order, order_id)
                 assert order.delivery_address == "Calle Reforma 123"
                 assert order.state == "collecting_payment"
+        finally:
+            await _cleanup([user_id])
+
+
+async def _say(user_id, contact_id, text):
+    async with AsyncSessionLocal() as db:
+        user = await db.get(User, user_id)
+        contact = await db.get(Contact, contact_id)
+        return await handle_widget_order(db, user, contact, text)
+
+
+async def _only_order(user_id):
+    async with AsyncSessionLocal() as db:
+        [order] = (await db.execute(select(Order).where(Order.advertiser_id == user_id))).scalars().all()
+        return order
+
+
+async def _buttons(user_id, contact_id):
+    from app.services.widget_order_service import order_quick_replies
+
+    async with AsyncSessionLocal() as db:
+        user = await db.get(User, user_id)
+        contact = await db.get(Contact, contact_id)
+        return await order_quick_replies(db, user, contact)
+
+
+class TestFallbackDoesNotTakeAnything:
+    """Simulación con modelos reales 2026-12-09: sin IA (cuota agotada) el
+    respaldo creó un pedido con nombre "mejor que sean 2 micas", pago "Sí" y
+    sin preguntar "¿Lo confirmo?"."""
+
+    @pytest.mark.asyncio
+    async def test_the_simulated_conversation_no_longer_sends_garbage(self):
+        user_id = await _seed_user(business_name="Cel Mixteca")
+        contact_id = await _seed_contact(user_id)
+        await _seed_product(user_id, name="Mica", price=80)
+        try:
+            with patch("app.services.widget_order_service._notify_owner", new_callable=AsyncMock) as notify:
+                await _say(user_id, contact_id, "quiero apartar una mica")
+                reply = await _say(user_id, contact_id, "mejor que sean 2 micas")
+                assert "nombre" in reply.lower() and "cancelar" in reply
+                assert (await _only_order(user_id)).customer_name is None
+                reply = await _say(user_id, contact_id, "Sí")
+                assert "nombre" in reply.lower()
+                assert (await _buttons(user_id, contact_id))[0] == [{"label": "Ana Torres", "value": "Ana Torres"}]
+
+                reply = await _say(user_id, contact_id, "Ana Torres")
+                assert "pagar" in reply
+                buttons, confirm = await _buttons(user_id, contact_id)
+                assert [b["value"] for b in buttons] == ["Efectivo", "Tarjeta", "Transferencia"] and not confirm
+                reply = await _say(user_id, contact_id, "Sí")
+                assert "Efectivo" in reply and (await _only_order(user_id)).payment_method is None
+
+                reply = await _say(user_id, contact_id, "en efectivo porfa")
+                assert reply.endswith("¿Lo confirmo?") and "Ana Torres" in reply and "Efectivo" in reply
+                assert "$80" in reply  # total con el precio del catálogo
+                assert (await _buttons(user_id, contact_id)) == ([], True)
+                assert (await _only_order(user_id)).state == "confirming"
+                notify.assert_not_called()
+
+                reply = await _say(user_id, contact_id, "¿a qué hora abren?")
+                assert "¿Lo confirmo?" in reply and (await _only_order(user_id)).state == "confirming"
+
+                reply = await _say(user_id, contact_id, "No, gracias")
+            order = await _only_order(user_id)
+            assert order.state == "cancelled" and order.confirmed_at is None
+            notify.assert_not_called()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_yes_sends_it_once(self):
+        user_id = await _seed_user()
+        contact_id = await _seed_contact(user_id)
+        try:
+            with patch("app.services.widget_order_service._notify_owner", new_callable=AsyncMock) as notify:
+                for text in ("quiero pedir 2 tacos", "Ana", "Tarjeta"):
+                    await _say(user_id, contact_id, text)
+                reply = await _say(user_id, contact_id, "Sí, confírmalo")
+                assert "#0001 enviado" in reply
+                # Un Sí de más: no hay otro pedido ni otro aviso, solo "ya está enviado".
+                assert "#0001 ya está enviado" in await _say(user_id, contact_id, "Sí, confírmalo")
+            order = await _only_order(user_id)
+            assert order.state == "confirmed" and order.payment_method == "Tarjeta"
+            notify.assert_awaited_once()
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_vague_order_asks_what_with_product_buttons(self):
+        user_id = await _seed_user()
+        contact_id = await _seed_contact(user_id)
+        await _seed_product(user_id, name="Pizza Pepperoni")
+        try:
+            reply = await _say(user_id, contact_id, "quiero hacer un pedido")
+            assert "qué te gustaría pedir" in reply.lower()
+            order = await _only_order(user_id)
+            assert order.state == "collecting_items" and order.items_raw is None
+            buttons, _ = await _buttons(user_id, contact_id)
+            assert buttons == [{"label": "Pizza Pepperoni", "value": "Pizza Pepperoni"}]
+
+            assert "qué te gustaría" in (await _say(user_id, contact_id, "sí")).lower()
+            reply = await _say(user_id, contact_id, "Pizza Pepperoni")
+            assert "nombre" in reply.lower()
+            order = await _only_order(user_id)
+            assert order.items_raw == "Pizza Pepperoni" and order.state == "collecting_name"
+            async with AsyncSessionLocal() as db:
+                items = (await db.execute(select(OrderItem).where(OrderItem.order_id == order.id))).scalars().all()
+            assert [i.product_name_snapshot for i in items] == ["Pizza Pepperoni"]
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_cancel_at_any_step(self):
+        user_id = await _seed_user()
+        contact_id = await _seed_contact(user_id)
+        try:
+            await _say(user_id, contact_id, "quiero pedir 2 tacos")
+            reply = await _say(user_id, contact_id, "cancelar")
+            assert "cancelé" in reply
+            assert (await _only_order(user_id)).state == "cancelled"
+            assert await _say(user_id, contact_id, "Ana") is None
+        finally:
+            await _cleanup([user_id])
+
+    def test_names(self):
+        from app.services.widget_order_service import _looks_like_name
+
+        for ok in ("Ana", "Ana Torres", "José Ñúñez", "María de los Ángeles"):
+            assert _looks_like_name(ok), ok
+        for bad in ("Sí", "ok", "mejor que sean 2 micas", "mejor que sean dos micas", "¿cuánto cuesta?",
+                    "quiero pedir otra", "5512345678", "", "efectivo", "jaja", "jajaja", "Jejeje", "xD", "mmm",
+                    "ahh", "jaja ok"):
+            assert not _looks_like_name(bad), bad
+
+
+class TestConfirmLock:
+    @pytest.mark.asyncio
+    async def test_two_yes_at_the_same_time_notify_the_owner_once(self):
+        import asyncio
+
+        user_id = await _seed_user()
+        contact_id = await _seed_contact(user_id)
+        try:
+            for text in ("quiero pedir 2 tacos", "Ana", "Efectivo"):
+                await _say(user_id, contact_id, text)
+            with patch("app.services.widget_order_service._notify_owner", new_callable=AsyncMock) as notify:
+                replies = await asyncio.gather(_say(user_id, contact_id, "Sí"), _say(user_id, contact_id, "Sí"))
+            # La otra petición ya no encuentra pedido abierto (None) o ve que ya salió.
+            assert sum("#0001 enviado" in (r or "") for r in replies) == 1
+            notify.assert_awaited_once()
+            assert (await _only_order(user_id)).state == "confirmed"
         finally:
             await _cleanup([user_id])

@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 import anthropic
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -1274,8 +1274,17 @@ async def _do_cancel(ctx: _Ctx, pending: dict) -> str:
 
 async def _do_order(ctx: _Ctx, pending: dict) -> str:
     from app.services.order_handoff import sent_to_business_text
-    from app.services.widget_order_service import _notify_owner
+    from app.services.widget_order_service import IN_PROGRESS, _notify_owner
 
+    # Un pedido del cuestionario de respaldo (la IA falló a media plática) queda
+    # cancelado: si no, un "Sí" más tarde lo confirmaría y avisaría dos veces.
+    await ctx.db.execute(
+        update(Order)
+        .where(Order.advertiser_id == ctx.advertiser.id, Order.contact_id == ctx.contact.id,
+               Order.state.in_(IN_PROGRESS))
+        .values(state="cancelled")
+        .execution_options(synchronize_session=False)
+    )
     count = (await ctx.db.execute(
         select(func.count()).select_from(Order).where(Order.advertiser_id == ctx.advertiser.id)
     )).scalar() or 0

@@ -304,6 +304,17 @@ class TestWidgetChat:
                     )
             assert "nombre" in out["reply"].lower()
             mock_rag.assert_not_called()
+            # Tocar en vez de escribir: su nombre, luego el pago y al final Sí/No.
+            assert out["quick_replies"] == [{"label": "Ana", "value": "Ana"}] and not out["confirm"]
+            outs = []
+            for text in ("Ana", "Efectivo"):
+                async with AsyncSessionLocal() as db:
+                    outs.append(await widget_chat(
+                        request=_request(method="POST"), advertiser_id=user_id,
+                        body={"message": text, "session_id": "sess-order"}, db=db, redis=fake_redis,
+                    ))
+            assert [q["value"] for q in outs[0]["quick_replies"]] == ["Efectivo", "Tarjeta", "Transferencia"]
+            assert outs[1]["reply"].endswith("¿Lo confirmo?") and outs[1]["confirm"] is True
         finally:
             await _cleanup([user_id])
 

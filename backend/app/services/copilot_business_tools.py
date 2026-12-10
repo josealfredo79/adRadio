@@ -389,7 +389,7 @@ async def list_appointments(db: AsyncSession, user: User, args: dict) -> dict:
     return {"date_from": start.isoformat(), "date_to": end.isoformat(), "count": len(items), "items": items}
 
 
-_IN_PROGRESS = ("collecting_name", "collecting_address", "collecting_payment")
+_IN_PROGRESS = ("collecting_items", "collecting_name", "collecting_address", "collecting_payment", "confirming")
 
 
 async def list_orders(db: AsyncSession, user: User, args: dict) -> dict:
