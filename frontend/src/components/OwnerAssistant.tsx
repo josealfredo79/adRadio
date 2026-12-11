@@ -9,6 +9,7 @@ import MascotSmart from '@/components/MascotSmart'
 import BubbleTail from '@/components/BubbleTail'
 import { chatPalette, wallpaperPattern } from '@/lib/chatLook'
 import { canRecordVoice, micErrorMessage, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
+import RecordingWave, { useVoiceLevel } from '@/components/RecordingWave'
 import { useSpeaker } from '@/lib/useSpeaker'
 import SetupGuide, { type SetupChecklist, type SetupShare } from '@/components/SetupGuide'
 import ShareCard from '@/components/ShareCard'
@@ -70,6 +71,7 @@ export default function OwnerAssistant() {
   const { messages, setMessages, pendingConfirmation, setPendingConfirmation, assistantOpen: open, setAssistantOpen: setOpen, setPageBuilderOpen } = useCopilot()
   const [input, setInput] = useState('')
   const [recording, setRecording] = useState(false)
+  const micLevel = useVoiceLevel()
   const [seconds, setSeconds] = useState(0)
   // Foto de un producto (botón de cámara): viaja con lo siguiente que diga el dueño.
   const [photo, setPhoto] = useState<{ url: string; preview: string } | null>(null)
@@ -263,7 +265,7 @@ export default function OwnerAssistant() {
     speaker.unlock() // dentro del toque: iPhone deja hablar a la mascota después
     speaker.stop()
     try {
-      session.current = await startVoiceRecording()
+      session.current = await startVoiceRecording(micLevel.onVolume)
     } catch (err) {
       addAssistant(micErrorMessage(err), { isError: true })
       return
@@ -572,9 +574,12 @@ export default function OwnerAssistant() {
               onChange={(e) => void pickPhoto(e.target.files?.[0])}
             />
             {recording ? (
-              <p className="min-w-0 flex-1 px-3 text-base" style={{ color: PAL.text }} aria-live="polite">
-                🔴 {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')} · toca el cuadro al terminar
-              </p>
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 px-3 text-base" style={{ color: PAL.text }}
+                   role="status" aria-label="Grabando. Toca el cuadro al terminar">
+                <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-rose-500" />
+                <span className="shrink-0 tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+                <RecordingWave levelRef={micLevel.levelRef} color={PAL.text} />
+              </div>
             ) : (
               <input
                 type="text"

@@ -15,6 +15,7 @@ import { speakable } from '@/lib/speakable'
 import { chatPalette, dayLabel, hhmm, wallpaperPattern } from '@/lib/chatLook'
 import { useSpeaker } from '@/lib/useSpeaker'
 import { canRecordVoice, startVoiceRecording, type VoiceSession } from '@/lib/voiceRecorder'
+import RecordingWave, { useVoiceLevel } from '@/components/RecordingWave'
 import { useRecordingClock } from '@/lib/useRecordingClock'
 
 // El chat con el agente (texto o voz, con la mascota 3D que habla). Lo usan
@@ -224,6 +225,7 @@ export default function AgentChat({
   const [voiceMode, setVoiceMode] = useState(false)
   const [recording, setRecording] = useState(false)
   const clock = useRecordingClock(recording)
+  const voice = useVoiceLevel()
   const recorder = useRef<VoiceSession | null>(null)
   const speaker = useSpeaker({ endpoint: `${voiceBase}/speak`, robot: true })
   const micAvailable = canRecordVoice()
@@ -436,7 +438,7 @@ export default function AgentChat({
     speaker.stop()
     setVoiceMode(true)
     try {
-      recorder.current = await startVoiceRecording()
+      recorder.current = await startVoiceRecording(voice.onVolume)
       setRecording(true)
     } catch {
       setTurns((t) => [...t, { role: 'assistant', content: 'No pude usar el micrófono. Revisa el permiso o escríbeme 🙏' }])
@@ -861,9 +863,13 @@ export default function AgentChat({
           }}
         >
           {recording ? (
-            <p className="flex-1 rounded-full px-4 py-3 text-[15px]" style={{ background: pal.field, color: pal.meta }}>
-              🔴 {clock} · te escucho, toca el cuadro al terminar
-            </p>
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full px-4 py-2.5 text-[15px]"
+                 style={{ background: pal.field, color: pal.meta }}
+                 role="status" aria-label={`Grabando ${clock}. Toca el cuadro al terminar`}>
+              <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-rose-500" />
+              <span className="shrink-0 tabular-nums">{clock}</span>
+              <RecordingWave levelRef={voice.levelRef} color={color} />
+            </div>
           ) : (
             <input
               ref={inputRef}
