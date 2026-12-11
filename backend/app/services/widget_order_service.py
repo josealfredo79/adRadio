@@ -41,6 +41,9 @@ ORDER_RESUME_WINDOW = timedelta(hours=2)
 JUST_SENT_WINDOW = timedelta(minutes=5)
 
 IN_PROGRESS = ("collecting_items", "collecting_name", "collecting_address", "collecting_payment", "confirming")
+# Pasos que solo existen en el chat web: WhatsApp (inbound_pipeline) no sabe
+# seguirlos, así que no los toma como pedido en curso.
+WEB_ONLY_STATES = ("collecting_items", "confirming")
 PAYMENT_OPTIONS = ("Efectivo", "Tarjeta", "Transferencia")
 _PAYMENT_KEYS = {
     "Efectivo": ("efectivo", "cash", "contado"),
@@ -155,6 +158,20 @@ async def answers_pending_order(
             and _yes_no(message) is None and not detect_order_intent(message)
     # collecting_items: solo si nombra un producto del catálogo.
     return bool(match_products_in_text(await get_active_products(db, advertiser.id), message))
+
+
+async def drop_web_only_orders(db: AsyncSession, advertiser_id, contact_id) -> None:
+    """El cliente empezó otro pedido por WhatsApp: el pedido web que esperaba
+    su "Sí" se cancela, para que un "sí" posterior en la web no mande un
+    pedido que ya no quería (otro aviso que Meta cobra). Sin commit: lo hace
+    quien llama."""
+    await db.execute(
+        update(Order)
+        .where(Order.advertiser_id == advertiser_id, Order.contact_id == contact_id,
+               Order.state.in_(WEB_ONLY_STATES))
+        .values(state="cancelled")
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def drop_pending_orders(db: AsyncSession, advertiser: User, contact: Contact) -> None:

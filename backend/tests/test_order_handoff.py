@@ -208,6 +208,28 @@ class TestWhatsApp:
             await _wa_cleanup([user_id])
 
     @pytest.mark.asyncio
+    async def test_web_order_waiting_for_yes_does_not_block_a_whatsapp_order(self):
+        # Revisor 2026-12-10: un pedido web en "¿Lo confirmo?" dejaba a WhatsApp 2 h sin
+        # reconocer pedidos nuevos de ese cliente.
+        user_id, contact_id = await _seed_advertiser_and_contact(
+            business_name="Pizzas Toño", delivers_home=True, whatsapp_number="+525500000002")
+        await _seed_product(user_id, name="Pizza Pepperoni", price=150)
+        try:
+            async with AsyncSessionLocal() as db:
+                db.add(Order(advertiser_id=user_id, contact_id=contact_id, order_number=1, state="confirming",
+                             items_raw="1 pizza", customer_name="Luis", payment_method="Efectivo"))
+                await db.commit()
+                advertiser = await db.get(User, user_id)
+            await _send_whatsapp(advertiser, "quiero pedir 2 pizzas de pepperoni")
+            async with AsyncSessionLocal() as db:
+                states = sorted(o.state for o in (await db.execute(
+                    select(Order).where(Order.contact_id == contact_id))).scalars())
+            # El web que esperaba su "Sí" se cancela: un "sí" luego en la web no manda otro aviso.
+            assert states == ["cancelled", "pending_confirmation"]
+        finally:
+            await _wa_cleanup([user_id])
+
+    @pytest.mark.asyncio
     async def test_caso6_untouched_seed_uses_new_text_custom_one_is_filled(self):
         user_id, _ = await _seed_advertiser_and_contact(business_name="Pizzas Toño", delivers_home=True,
                                                         whatsapp_number="+525500000002")

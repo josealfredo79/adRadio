@@ -1068,11 +1068,15 @@ async def process_inbound_message(
         return {"message": "ok"}
 
     # Order state machine
+    from app.services.widget_order_service import WEB_ONLY_STATES, drop_web_only_orders
+
+    # Un pedido web en "¿Lo confirmo?" no es de aquí: sin esto WhatsApp se quedaba
+    # sin contestar el "Sí" y 2 h sin reconocer un pedido nuevo (revisor 2026-12-10).
     pending_order_result = await db.execute(
         select(Order).where(
             Order.advertiser_id == advertiser.id,
             Order.contact_id == contact.id,
-            Order.state.not_in(["confirmed", "cancelled"]),
+            Order.state.not_in(["confirmed", "cancelled", *WEB_ONLY_STATES]),
             Order.created_at > datetime.now(timezone.utc) - ORDER_RESUME_WINDOW,
         ).order_by(Order.created_at.desc())
     )
@@ -1101,6 +1105,7 @@ async def process_inbound_message(
         # Solo un pedido de productos a medias; nunca la compra de un plan.
         if pending_order and pending_order.state in pb.ORDER_IN_PROGRESS:
             pending_order.state = "cancelled"
+        await drop_web_only_orders(db, advertiser.id, contact.id)
         order_count = (await db.execute(
             select(func.count()).select_from(Order).where(Order.advertiser_id == advertiser.id)
         )).scalar() or 0
@@ -1374,6 +1379,7 @@ async def process_inbound_message(
                     )
                 )
                 order_count = count_result.scalar() or 0
+                await drop_web_only_orders(db, advertiser.id, contact.id)
 
                 new_order = Order(
                     advertiser_id=advertiser.id,
