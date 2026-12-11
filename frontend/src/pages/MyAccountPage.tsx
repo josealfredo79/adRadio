@@ -5,6 +5,7 @@ import Honeypot from '@/components/Honeypot'
 import CodeWait from '@/components/CodeWait'
 import { verifyError, cleanCode } from '@/lib/codeMessages'
 import api, { getApiError } from '@/lib/api'
+import { getTurnstileToken } from '@/lib/turnstile'
 import SEO from '@/components/SEO'
 import { useNativeViewport } from '@/lib/useNativeViewport'
 import { readAccountToken, readRecentChats, saveAccountToken } from '@/lib/customerAccount'
@@ -112,7 +113,7 @@ function Login({ onToken, open }: { onToken: (t: string) => void; open: boolean 
     setBusy(true)
     setError(null)
     try {
-      const { data } = await api.post('/public/me/code', { phone, website: trap })
+      const { data } = await api.post('/public/me/code', { phone, website: trap, turnstile_token: await getTurnstileToken() })
       setInfo(data.message)
       setStep('code')
       setSentAt(Date.now())

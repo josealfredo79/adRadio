@@ -17,6 +17,7 @@ from app.config import settings
 from app.core.bot_guard import is_honeypot_hit
 from app.core.rate_limiter import limiter
 from app.core.redis import get_redis_optional
+from app.core.turnstile import require_human
 from app.database import get_db
 from app.domain.campaign_actions import RADIO_MODES
 from app.models.appointment import Appointment
@@ -154,6 +155,7 @@ async def request_code(
     sent = CODE_SENT_OPEN if is_open else CODE_SENT
     if is_honeypot_hit(body, request, "account_code"):
         return {"message": sent}
+    await require_human(body, request, "account_code")
     # Solo se gasta un WhatsApp (lo cobra Meta) si es cliente de alguien, o si
     # /mi está abierto para él (con topes de números nuevos).
     ip = _client_ip(request)

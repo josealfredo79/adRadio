@@ -221,17 +221,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         api_url = settings.FRONTEND_PUBLIC_URL or ""
         csp_parts = ["default-src 'self'"]
         if widget_url:
-            csp_parts.append(f"script-src 'self' {widget_url} https://js.stripe.com https://connect.facebook.net")
+            csp_parts.append(f"script-src 'self' {widget_url} https://js.stripe.com https://connect.facebook.net https://challenges.cloudflare.com")
             csp_parts.append(f"style-src 'self' 'unsafe-inline' {widget_url} https://fonts.googleapis.com")
         else:
-            csp_parts.append("script-src 'self' https://js.stripe.com https://connect.facebook.net")
+            csp_parts.append("script-src 'self' https://js.stripe.com https://connect.facebook.net https://challenges.cloudflare.com")
             csp_parts.append("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com")
         csp_parts.append("font-src 'self' https://fonts.gstatic.com")
         csp_parts.append("img-src 'self' data: blob: https:")
         # La voz de la carita llega como blob: (audio del servidor) y el
         # desbloqueo de audio en iPhone usa un WAV data:.
         csp_parts.append("media-src 'self' blob: data: https://assets.mixkit.co")
-        csp_parts.append("frame-src 'self' https://js.stripe.com https://www.facebook.com https://facebook.com")
+        # Turnstile (core/turnstile.py) carga su script y un iframe de Cloudflare.
+        csp_parts.append("frame-src 'self' https://js.stripe.com https://www.facebook.com https://facebook.com https://challenges.cloudflare.com")
         connect_src = ["'self'"]
         if api_url:
             connect_src.append(api_url)

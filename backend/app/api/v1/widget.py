@@ -191,6 +191,15 @@ async def widget_chat(
                 history = json.loads(raw)
             except json.JSONDecodeError:
                 history = []
+        # Primer mensaje de un chat anónimo: verificación de Turnstile (spec
+        # 2026-12-10, caso 5); los siguientes de la misma plática ya no.
+        if not raw:
+            from app.core.turnstile import NOT_HUMAN, TOKEN_FIELD, client_ip, verify
+
+            if not await verify(str(body.get(TOKEN_FIELD) or "") or None, client_ip(request), "anon_chat"):
+                # "turnstile": el chat saca una verificación nueva y reintenta solo
+                # (p. ej. la plática venció tras 30 min con la pestaña abierta).
+                return {"reply": NOT_HUMAN, "session_id": session_id, "cards": [], "turnstile": True}
         # Contra bots: cada mensaje llama a la IA (cuesta y gasta la cuota de
         # conversaciones del negocio). Tope de chats anónimos nuevos al día por
         # negocio y de mensajes por chat. Los clientes verificados no cuentan.
@@ -430,6 +439,9 @@ async def widget_capture_lead(
 
     if is_honeypot_hit(body, request, "widget_lead"):
         return {"message": "ok", "session_id": body.get("session_id") or str(uuid_module.uuid4())}
+    from app.core.turnstile import require_human
+
+    await require_human(body, request, "widget_lead")
 
     result = await db.execute(select(User).where(User.id == advertiser_id))
     user = result.scalar_one_or_none()
@@ -572,6 +584,15 @@ async def update_widget_config(
     out = {"message": "Widget actualizado"}
     await store_idempotency_response(request, redis, out)
     return out
+
+
+@router.get("/turnstile")
+async def turnstile_config() -> dict:
+    """Llave pública de Turnstile para el navegador (vacía = apagado). Se pide
+    en vivo para prender o apagar sin volver a compilar el frontend."""
+    from app.core.turnstile import enabled
+
+    return {"site_key": settings.TURNSTILE_SITE_KEY if enabled() else ""}
 
 
 @router.get("/config")

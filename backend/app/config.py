@@ -211,6 +211,9 @@ class Settings(BaseSettings):
     LLM_PROVIDER_TIMEOUT_SECONDS: float = 12.0
 
     # Voyage AI (embeddings RAG)
+    # Cloudflare Turnstile (spec 2026-12-10-turnstile): vacías = apagado.
+    TURNSTILE_SITE_KEY: str = ""
+    TURNSTILE_SECRET_KEY: str = ""
     VOYAGE_API_KEY: str = ""
     # Delay en segundos entre llamadas a Voyage AI para embeddings.
     # Free tier: ~3 RPM → usa 22 s. Plan de pago: baja a 0 o 1.

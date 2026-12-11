@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import api, { getApiError } from '@/lib/api'
+import { getTurnstileToken } from '@/lib/turnstile'
 import { saveAccountToken } from '@/lib/customerAccount'
 import { readRef } from '@/lib/referral'
 import Honeypot from '@/components/Honeypot'
@@ -43,7 +44,7 @@ export default function InlineJoin({
     setBusy(true)
     setError(null)
     try {
-      await api.post(`/public/join/${slug}/code`, { name, phone, website: trap })
+      await api.post(`/public/join/${slug}/code`, { name, phone, website: trap, turnstile_token: await getTurnstileToken() })
       setStep('code')
       setSentAt(Date.now())
       setTimeout(() => codeRef.current?.focus(), 50)

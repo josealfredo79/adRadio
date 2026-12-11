@@ -6,6 +6,7 @@ import CodeWait from '@/components/CodeWait'
 import { verifyError, cleanCode } from '@/lib/codeMessages'
 import { useQuery } from '@tanstack/react-query'
 import api, { getApiError } from '@/lib/api'
+import { getTurnstileToken } from '@/lib/turnstile'
 import SEO from '@/components/SEO'
 import { useNativeViewport } from '@/lib/useNativeViewport'
 import { saveAccountToken } from '@/lib/customerAccount'
@@ -70,7 +71,7 @@ export default function JoinPage() {
     setBusy(true)
     setError(null)
     try {
-      await api.post(`/public/join/${slug}/code`, { name, phone, website: trap })
+      await api.post(`/public/join/${slug}/code`, { name, phone, website: trap, turnstile_token: await getTurnstileToken() })
       setStep('code')
       setSentAt(Date.now())
     } catch (err) {

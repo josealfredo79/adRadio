@@ -19,6 +19,7 @@ from app.config import settings
 from app.core.bot_guard import is_honeypot_hit
 from app.core.rate_limiter import limiter
 from app.core.redis import get_redis_optional
+from app.core.turnstile import require_human
 from app.database import get_db
 from app.models.contact import Contact
 from app.models.user import User
@@ -104,6 +105,7 @@ async def join_code(
     phone = _phone(body.get("phone"))
     if is_honeypot_hit(body, request, "join_code"):
         return {"message": "Te mandamos un código por WhatsApp."}
+    await require_human(body, request, "join_code")
     day_key = f"join_codes:{user.id}:{time.strftime('%Y-%m-%d')}"
     if await redis.incr(day_key) > BUSINESS_DAILY_CODES:
         raise HTTPException(status_code=429, detail="Intenta más tarde.")

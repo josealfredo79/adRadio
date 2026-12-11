@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { FaceMood } from '@/components/BotFace'
 import MascotSmart from '@/components/MascotSmart'
 import api from '@/lib/api'
+import { getTurnstileToken } from '@/lib/turnstile'
 import { ArrowLeft, CheckCheck, ClipboardList, Copy, Info, Mic, Send, ShoppingBag, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { isDarkTheme, type SiteThemeDef } from '@/pages/publicSite/theme'
 import BubbleTail from '@/components/BubbleTail'
@@ -377,15 +378,22 @@ export default function AgentChat({
     setSending(true)
     try {
       const sessionId = await sessionRef.current
+      // Primer mensaje de un visitante anónimo: verificación invisible contra robots (Turnstile).
       // El agente puede pensar varias vueltas (tope de 25 s en el servidor): los 10 s
       // de siempre cortaban la respuesta y salía "no me llegó tu mensaje".
       // Con su token, el servidor lo reconoce aunque la sesión ya haya vencido
       // (pestaña abierta mucho rato): su plática se sigue guardando.
-      const r = await api.post(
-        `/widget/chat/${business.advertiser_id}`,
-        { message, session_id: sessionId, portal_token: knownToken ?? undefined, promo_id: promoRef.current ?? undefined },
-        { timeout: 45000 }
-      )
+      const post = async (sid: string | null) =>
+        api.post(
+          `/widget/chat/${business.advertiser_id}`,
+          { message, session_id: sid, portal_token: knownToken ?? undefined, promo_id: promoRef.current ?? undefined,
+            turnstile_token: !sid && !knownToken ? await getTurnstileToken() : undefined },
+          { timeout: 45000 }
+        )
+      let r = await post(sessionId)
+      // La plática anónima venció (30 min sin escribir) y el servidor pide verificar otra
+      // vez: se saca una nueva y se reintenta una sola vez, sin que la persona lo note.
+      if (r.data.turnstile && sessionId && !knownToken) r = await post(null)
       sessionRef.current = Promise.resolve(r.data.session_id)
       promoRef.current = null
       if (r.data.handoff) {
