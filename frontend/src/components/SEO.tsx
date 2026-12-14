@@ -12,8 +12,8 @@ interface SEOProps {
 }
 
 const BASE_URL = import.meta.env.VITE_SITE_URL ?? (typeof window !== 'undefined' ? window.location.origin : 'https://www.iaradio.online')
-const DEFAULT_TITLE = 'IaRadio — Spots de radio con IA para tu negocio en WhatsApp'
-const DEFAULT_DESCRIPTION = 'Campañas masivas por WhatsApp, bot IA que conoce tu negocio, audios publicitarios y cupones automáticos. La plataforma de marketing conversacional para negocios mexicanos.'
+const DEFAULT_TITLE = 'IaRadio — Tu asistente que atiende a tus clientes por WhatsApp y web'
+const DEFAULT_DESCRIPTION = 'Contesta a tus clientes por WhatsApp y en tu página web, aunque estés ocupado: precios, pedidos, citas y promociones. Para negocios de México. Prueba gratis 15 días.'
 const DEFAULT_OG_IMAGE = `${BASE_URL}/og-image.png`
 
 export default function SEO({

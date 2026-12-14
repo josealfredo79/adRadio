@@ -1,7 +1,7 @@
 {
   "name": "IaRadio",
   "short_name": "IaRadio",
-  "description": "Radio Publicitaria Inteligente por WhatsApp",
+  "description": "Tu asistente que atiende a tus clientes por WhatsApp y web",
   "start_url": "/app/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",
