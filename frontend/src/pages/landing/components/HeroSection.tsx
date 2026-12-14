@@ -59,17 +59,17 @@ export default function HeroSection() {
           <div>
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#674CC4]/30 bg-[#674CC4]/10 px-4 py-1.5 text-sm font-medium text-[#674CC4]">
               <Sparkles className="h-3.5 w-3.5" />
-              Impulsado por Claude IA · Meta · pgvector
+              Para negocios de México · Hecho en Oaxaca
             </div>
 
             <h1 className="mb-6 text-5xl font-black leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
-              Spots de radio con IA<br />
-              <span className="text-shimmer">para tu negocio en WhatsApp</span>
+              Tu negocio contesta solo<br />
+              <span className="text-shimmer">por WhatsApp y en tu página</span>
             </h1>
 
             <p className="mb-8 text-lg text-gray-400 leading-relaxed max-w-lg">
-              Campañas masivas por WhatsApp, bot IA que conoce tu negocio,
-              audios publicitarios y cupones automáticos. <strong className="text-white">Todo en una plataforma.</strong>
+              Un asistente con IA que atiende a tus clientes con tus precios, tu catálogo y tu horario:
+              toma pedidos, agenda citas y te avisa lo importante. <strong className="text-white">Tú solo lo revisas.</strong>
             </p>
 
             <div className="flex flex-wrap gap-3 mb-8">
@@ -101,7 +101,7 @@ export default function HeroSection() {
             <div className="relative float-anim">
               <div className="absolute -top-3 -right-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg animate-pulse">
                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                Producto en vivo
+                Así se ve tu asistente
               </div>
               <WhatsAppMockup />
               {/* La carita se asoma desde la primera pantalla: la demo de voz
@@ -123,14 +123,10 @@ export default function HeroSection() {
         {/* Stats row */}
         <div className="mt-10 sm:mt-20 max-w-4xl mx-auto">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <AnimatedStat n={10} suffix=" min" label="Para lanzar tu primera campaña" />
-            <AnimatedStat n={60} suffix="%" label="Tasa de canje de cupones" />
-            <AnimatedStat n={95} suffix="%" label="Tasa de entrega WhatsApp" />
+            <AnimatedStat n={10} suffix=" min" label="Para armar tu página con asistente" />
+            <AnimatedStat n={24} suffix=" h" label="Contesta a cualquier hora" />
+            <AnimatedStat n={0} suffix=" pesos" label="Para empezar, sin tarjeta" />
             <AnimatedStat n={15} suffix=" días" label="Prueba gratuita sin tarjeta" />
-          </div>
-          <div className="mt-3 flex items-center justify-center gap-2 text-xs text-gray-600">
-            <span className="inline-block h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
-            <span>Impulsado por <strong className="text-indigo-400">Claude IA · Meta · pgvector</strong></span>
           </div>
         </div>
       </div>

@@ -46,7 +46,7 @@ export default function AIAgentSection() {
                 <div className="text-sm font-bold text-white">Base de conocimiento</div>
                 <div className="text-xs text-green-400 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                  Conectado a Claude IA
+                  Contesta solo con tu información
                 </div>
               </div>
             </div>

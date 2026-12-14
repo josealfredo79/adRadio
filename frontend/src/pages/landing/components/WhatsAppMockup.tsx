@@ -131,7 +131,7 @@ export default function WhatsAppMockup() {
       </div>
       <div className="absolute -right-10 bottom-20 rounded-xl bg-white px-3 py-2 shadow-xl text-xs font-semibold text-gray-800 flex items-center gap-1.5 z-10 hover:scale-105 transition-transform cursor-default">
         <TrendingUp className="h-3 w-3 text-indigo-500" />
-        +340% ventas
+        Te avisa cada pedido
       </div>
     </div>
   )

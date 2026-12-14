@@ -1,14 +1,14 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 const FAQ_ITEMS = [
   { q: '¿Necesito saber programar?', a: 'No. Si sabes mandar un WhatsApp, sabes usar IaRadio. Todo está diseñado para dueños de negocio, no para ingenieros.' },
-  { q: '¿Cómo aprende el bot sobre mi negocio?', a: 'Subes tu menú, catálogo o descripción de servicios (PDF o texto). El sistema genera embeddings vectoriales y el bot responde solo con esa información, nunca inventa cosas.' },
-  { q: '¿El número de WhatsApp es el mío?', a: 'Arrancas sin conectar nada: tu bot atiende desde el primer día en tu página y tu cartel QR. Cuando quieras, conectas tu propio número de WhatsApp con un botón — nosotros nunca vemos ni compartimos tu token de acceso, se guarda cifrado.' },
-  { q: '¿Qué pasa si me quedo sin mensajes?', a: 'Puedes subir de plan en cualquier momento desde tu dashboard. Tus contactos, campañas y base de conocimiento se mantienen intactos.' },
-  { q: '¿Puedo cancelar en cualquier momento?', a: 'Sí, sin penalizaciones ni contratos. Cancelas desde Configuración → Suscripción en menos de 1 minuto.' },
+  { q: '¿Cómo aprende el bot sobre mi negocio?', a: 'Le cuentas de tu negocio por voz o por escrito y cargas tu catálogo con precios (desde el plan Negocio también puedes subir documentos). El bot contesta solo con esa información; si no sabe algo, te pregunta a ti por WhatsApp y aprende tu respuesta.' },
+  { q: '¿El número de WhatsApp es el mío?', a: 'Arrancas sin conectar nada: tu bot atiende desde el primer día en tu página y tu cartel QR. Cuando quieras, te ayudamos a conectar tu propio número de WhatsApp; tus llaves de acceso se guardan cifradas.' },
+  { q: '¿Qué pasa si me quedo sin mensajes?', a: 'Tu bot no se apaga: sigue contestando en modo económico. Puedes comprar 500 conversaciones más por $149 o escribirnos para cambiar de plan. Tus contactos y tu información se quedan igual.' },
+  { q: '¿Puedo cancelar en cualquier momento?', a: 'Sí, sin penalizaciones ni contratos. Cancelas desde la pantalla de Planes y tu plan sigue activo hasta el final del mes pagado.' },
   { q: '¿Funciona para cualquier tipo de negocio?', a: 'Sí. Restaurantes, farmacias, estéticas, tiendas de ropa, clínicas, servicios profesionales... cualquier negocio que use WhatsApp para comunicarse con clientes.' },
-  { q: '¿Funciona en toda Latinoamérica?', a: 'IaRadio funciona en cualquier país donde Meta soporte WhatsApp Business Platform. Actualmente la mayoría de países de América Latina están cubiertos: México, Colombia, Argentina, Chile, Perú y más.' },
+  { q: '¿En qué países funciona?', a: 'Por ahora atendemos negocios en México y cobramos en pesos.' },
   { q: '¿Están seguros mis datos?', a: 'Sí. Todos los datos se almacenan cifrados en servidores en EE.UU. (Neon PostgreSQL). Nunca vendemos ni compartimos tus contactos. Cumplimos con buenas prácticas de seguridad (HTTPS, JWT, bcrypt).' },
 ]
 

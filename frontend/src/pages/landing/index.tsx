@@ -6,7 +6,6 @@ import ProblemSection from './components/ProblemSection'
 import HowItWorksSection from './components/HowItWorksSection'
 import FeaturesSection from './components/FeaturesSection'
 import AIAgentSection from './components/AIAgentSection'
-import TestimonialsSection from './components/TestimonialsSection'
 import PricingSection from './components/PricingSection'
 import IntegrationsSection from './components/IntegrationsSection'
 import FaqSection from './components/FaqSection'
@@ -66,7 +65,6 @@ export default function LandingPage() {
         <HowItWorksSection />
         <FeaturesSection />
         <AIAgentSection />
-        <TestimonialsSection />
         <PricingSection />
         <IntegrationsSection />
         <FaqSection />

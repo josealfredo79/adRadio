@@ -4,20 +4,20 @@ import RadioSphere3D from '@/components/RadioSphere3D'
 const STEPS = [
   {
     n: '01', icon: <Users className="h-6 w-6 text-indigo-400" />,
-    title: 'Sube tu info y contactos',
-    desc: 'Importa tu lista de clientes en CSV y sube tu menú, catálogo o descripción de servicios. La IA lo aprende todo.',
+    title: 'Cuéntale de tu negocio',
+    desc: 'Por voz o por escrito: qué vendes, tus precios y tu horario. En unos minutos se arma tu página con su asistente.',
     color: 'from-indigo-500/20 to-indigo-500/5',
   },
   {
     n: '02', icon: <Sparkles className="h-6 w-6 text-purple-400" />,
-    title: 'La IA crea tu campaña',
-    desc: 'Escribe tu intención ("Ofrecer 20% de descuento") y Claude genera 3 variantes de mensaje profesionales al instante.',
+    title: 'Comparte tu página y tu QR',
+    desc: 'Ponla en tu mostrador, tus redes y tu WhatsApp. Tus clientes preguntan ahí y tocan botones en vez de escribir.',
     color: 'from-purple-500/20 to-purple-500/5',
   },
   {
     n: '03', icon: <MessageCircle className="h-6 w-6 text-green-400" />,
-    title: 'Lanza y el bot atiende',
-    desc: 'Con un clic envías a todos tus contactos. El bot IA responde las preguntas en automático mientras tú descansas.',
+    title: 'El asistente atiende',
+    desc: 'Contesta, toma pedidos y agenda citas. Si no sabe algo, te pregunta a ti por WhatsApp y aprende tu respuesta.',
     color: 'from-green-500/20 to-green-500/5',
   },
 ]
@@ -32,7 +32,7 @@ export default function HowItWorksSection() {
       <div className="relative z-10 mx-auto max-w-5xl">
         <div className="mb-16 text-center">
           <p className="text-indigo-400 font-semibold text-sm uppercase tracking-widest mb-3">Así de fácil</p>
-          <h2 className="text-4xl font-black text-white sm:text-5xl">En 3 pasos tienes clientes</h2>
+          <h2 className="text-4xl font-black text-white sm:text-5xl">Así funciona</h2>
         </div>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
           {STEPS.map(s => (

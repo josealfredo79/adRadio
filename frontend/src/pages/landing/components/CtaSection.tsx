@@ -1,64 +1,36 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Zap, Clock, Shield, ArrowRight, Lock } from 'lucide-react'
+import { PLANS_MAP } from '@/lib/plans'
 
-// Deadline: 72 hours from now (stored in sessionStorage so it persists on reload)
-function getDeadline(): Date {
-  const key = 'iaradio_cta_deadline'
-  const stored = sessionStorage.getItem(key)
-  if (stored) {
-    const d = new Date(stored)
-    if (d > new Date()) return d
-  }
-  const deadline = new Date(Date.now() + 72 * 60 * 60 * 1000)
-  sessionStorage.setItem(key, deadline.toISOString())
-  return deadline
+interface FounderStatus {
+  available: boolean
+  slots_left: number
+  slots_total: number
+  prices: Record<string, { price_mxn: number }>
 }
 
-function useCountdown() {
-  const [timeLeft, setTimeLeft] = useState({ h: 0, m: 0, s: 0 })
-
+/** Cupo real del programa Fundadores (GET /founder-status, público). Si no
+ * carga o ya no hay lugares, no se muestra nada: nunca una oferta inventada. */
+function useFounderStatus() {
+  const [status, setStatus] = useState<FounderStatus | null>(null)
   useEffect(() => {
-    const deadline = getDeadline()
-    const tick = () => {
-      const diff = deadline.getTime() - Date.now()
-      if (diff <= 0) {
-        setTimeLeft({ h: 0, m: 0, s: 0 })
-        return
-      }
-      const h = Math.floor(diff / 3_600_000)
-      const m = Math.floor((diff % 3_600_000) / 60_000)
-      const s = Math.floor((diff % 60_000) / 1_000)
-      setTimeLeft({ h, m, s })
-    }
-    tick()
-    const id = setInterval(tick, 1_000)
-    return () => clearInterval(id)
+    fetch(`${import.meta.env.VITE_API_URL ?? ''}/api/v1/founder-status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setStatus(data))
+      .catch(() => {})
   }, [])
-
-  return timeLeft
-}
-
-function TimeUnit({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="flex flex-col items-center">
-      <div className="w-14 h-14 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-2xl font-black text-white tabular-nums backdrop-blur-sm">
-        {String(value).padStart(2, '0')}
-      </div>
-      <span className="mt-1.5 text-[10px] uppercase tracking-widest text-indigo-300">{label}</span>
-    </div>
-  )
+  return status?.available ? status : null
 }
 
 const TRUST_BADGES = [
   { label: 'Pagos seguros', sublabel: 'Stripe', icon: '💳' },
   { label: 'WhatsApp Business', sublabel: 'Meta Cloud API', icon: '💬' },
-  { label: 'IA generativa', sublabel: 'Anthropic Claude', icon: '🤖' },
+  { label: 'Asistente con IA', sublabel: 'Contesta con tu información', icon: '🤖' },
   { label: 'Datos cifrados', sublabel: 'SSL + bcrypt', icon: '🔒' },
 ]
 
 export default function CtaSection() {
-  const { h, m, s } = useCountdown()
-  const expired = h === 0 && m === 0 && s === 0
+  const founder = useFounderStatus()
 
   return (
     <section className="px-5 py-28 relative overflow-hidden">
@@ -74,27 +46,29 @@ export default function CtaSection() {
 
         {/* Headline */}
         <h2 className="mb-6 text-5xl font-black leading-tight sm:text-6xl">
-          Tu negocio merece<br />
-          <span className="text-shimmer">spots de voz con IA</span>
+          Que ningún cliente<br />
+          <span className="text-shimmer">se quede sin respuesta</span>
         </h2>
         <p className="mb-8 text-xl text-gray-400">
-          Únete a los negocios mexicanos que ya usan IA para vender más por WhatsApp con campañas, bot y audios publicitarios.
+          Arma tu página con asistente en 10 minutos y pruébala 15 días gratis.
         </p>
 
-        {/* Urgency countdown */}
-        {!expired && (
+        {founder && (
           <div className="mb-8 inline-block rounded-2xl border border-indigo-500/20 bg-indigo-500/5 px-8 py-5">
-            <p className="text-xs text-indigo-300 font-semibold uppercase tracking-widest mb-3">
-              🔥 Oferta de lanzamiento expira en
+            <p className="text-sm font-semibold text-indigo-200 mb-2">
+              Precio Fundadores: quedan {founder.slots_left} de {founder.slots_total} lugares
             </p>
-            <div className="flex items-center gap-3 justify-center">
-              <TimeUnit value={h} label="horas" />
-              <span className="text-2xl font-black text-indigo-400 mb-4">:</span>
-              <TimeUnit value={m} label="min" />
-              <span className="text-2xl font-black text-indigo-400 mb-4">:</span>
-              <TimeUnit value={s} label="seg" />
-            </div>
-            <p className="mt-3 text-xs text-indigo-400/70">50% de descuento el primer mes para los primeros 50 usuarios</p>
+            <p className="text-base text-white">
+              {(['starter', 'growth'] as const).map((key, i) => (
+                <span key={key}>
+                  {i > 0 && ' · '}
+                  {PLANS_MAP[key].name} <strong>${founder.prices[key]?.price_mxn}</strong>{' '}
+                  <span className="text-gray-500 line-through">${PLANS_MAP[key].price_mxn}</span>
+                </span>
+              ))}
+              <span className="text-gray-400"> al mes</span>
+            </p>
+            <p className="mt-2 text-xs text-indigo-400/70">Lo eliges cuando activas tu plan, después de tus 15 días gratis.</p>
           </div>
         )}
 

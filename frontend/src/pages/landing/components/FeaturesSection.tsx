@@ -15,14 +15,14 @@ const FEATURES = [
   },
   {
     icon: <MessageCircle className="h-5 w-5 text-green-400" />,
-    title: 'Campañas masivas WhatsApp',
-    desc: 'Envía a cientos de contactos personalizando nombre, ciudad y producto. Anti-ban automático.',
+    title: 'Promociones a tus clientes',
+    desc: 'Le avisas a tus clientes al celular desde tu página, sin pagar por mensaje. Por WhatsApp cuando conectes tu número.',
     badge: null,
   },
   {
     icon: <Mic className="h-5 w-5 text-purple-400" />,
     title: 'Cuñas de radio con IA',
-    desc: 'Genera spots de audio profesionales en segundos y envíalos como notas de voz en WhatsApp.',
+    desc: 'Genera spots de audio para tu negocio en segundos, desde el plan Negocio.',
     badge: 'NUEVO',
   },
   {
@@ -33,14 +33,14 @@ const FEATURES = [
   },
   {
     icon: <BarChart3 className="h-5 w-5 text-blue-400" />,
-    title: 'Analytics en tiempo real',
-    desc: 'Enviados, entregados, leídos, respondidos y cupones canjeados en un dashboard limpio.',
+    title: 'Todo en un solo lugar',
+    desc: 'Tus chats, pedidos, citas y ventas del día en tu panel, también desde el celular.',
     badge: null,
   },
   {
     icon: <Shield className="h-5 w-5 text-emerald-400" />,
     title: 'Seguro y confiable',
-    desc: 'Validación de firma Meta (X-Hub-Signature-256), rate limiting, bcrypt cost 12, JWT con rotación automática.',
+    desc: 'Tus datos y los de tus clientes viajan cifrados. Nunca vendemos ni compartimos tus contactos.',
     badge: null,
   },
 ]

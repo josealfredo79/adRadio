@@ -41,7 +41,7 @@ export default function ProblemSection() {
             Cada mensaje sin respuesta<br />es dinero que se va
           </h2>
           <p className="mt-4 text-gray-500 text-sm max-w-md mx-auto">
-            Los negocios que no automatizan pierden en promedio <strong className="text-red-400">$4,800 MXN/mes</strong> en oportunidades sin atender.
+            Si tardas en contestar, el cliente <strong className="text-red-400">le escribe a otro negocio</strong>.
           </p>
         </div>
 
@@ -90,11 +90,11 @@ export default function ProblemSection() {
             </div>
             <ul className="space-y-4 text-gray-300 text-sm">
               {[
-                'El bot responde automáticamente las 24 horas',
-                'Campañas programadas llegan a todos tus contactos',
-                'Claude IA escribe el texto publicitario por ti',
-                'Cada mensaje tiene el nombre del cliente',
-                'Dashboard en tiempo real: enviados, leídos, canjeados',
+                'El asistente contesta a cualquier hora con tus precios',
+                'Toma pedidos y agenda citas sin que tú contestes',
+                'Te avisa por WhatsApp cuando hay un pedido o una pregunta',
+                'La IA te ayuda a escribir tus promociones',
+                'Ves en un solo lugar tus chats, pedidos y citas',
               ].map(t => (
                 <li key={t} className="flex items-start gap-3">
                   <span className="mt-0.5 h-5 w-5 rounded-full bg-indigo-500/20 flex items-center justify-center shrink-0 text-indigo-400 text-xs">✓</span>

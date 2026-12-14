@@ -105,7 +105,6 @@ export const PLANS_CONFIG: PlanDefinition[] = [
       '1,500 envíos de campaña por WhatsApp',
       'Todo lo de Negocio',
       '15 cuñas de radio con IA al mes',
-      'Campañas secuencia y saga',
       'Pruebas A/B de mensajes',
       'API de integración',
       '5 usuarios',
