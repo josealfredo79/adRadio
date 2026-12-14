@@ -11,17 +11,17 @@ const AI_FEATURES = [
   {
     icon: <Sparkles className="h-5 w-5 text-indigo-400" />,
     title: 'Aprende de tus datos',
-    desc: 'Sube tu menú, catálogo o cualquier documento. El bot entiende el contexto completo de tu negocio — no solo palabras clave sueltas.',
+    desc: 'Cuéntale de tu negocio y carga tu catálogo. Desde el plan Negocio también puedes subir documentos (PDF, Word, Excel o fotos).',
   },
   {
     icon: <Zap className="h-5 w-5 text-yellow-400" />,
     title: 'Responde en segundos',
-    desc: 'Sin esperas, sin transferencias. El agente atiende a todos tus clientes al mismo tiempo, 24/7, en WhatsApp.',
+    desc: 'Sin esperas. El asistente atiende a todos tus clientes al mismo tiempo, a cualquier hora, en tu página y en WhatsApp cuando conectes tu número.',
   },
   {
     icon: <TrendingUp className="h-5 w-5 text-green-400" />,
     title: 'Vende mientras duermes',
-    desc: 'Cada pregunta de un cliente es una venta potencial. El bot califica leads, toma pedidos y agenda citas sin intervención humana.',
+    desc: 'Cada pregunta es una venta posible. El asistente detecta a los interesados, toma pedidos y agenda citas; si no sabe algo, te pregunta a ti.',
   },
 ]
 
@@ -65,7 +65,7 @@ export default function AIAgentSection() {
             </div>
             <div className="mt-4 flex items-center gap-2 rounded-xl bg-indigo-500/5 border border-dashed border-indigo-500/20 px-4 py-3">
               <Plus className="h-4 w-4 text-indigo-400" />
-              <span className="text-sm text-gray-500">Subir nuevo documento...</span>
+              <span className="text-sm text-gray-500">Subir documento (plan Negocio)...</span>
             </div>
           </div>
           <div className="space-y-6">

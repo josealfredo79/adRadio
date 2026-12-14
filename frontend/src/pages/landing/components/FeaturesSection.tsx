@@ -10,7 +10,7 @@ const FEATURES = [
   {
     icon: <Package className="h-5 w-5 text-pink-400" />,
     title: 'Catálogo de productos y servicios',
-    desc: 'Publica tus productos con foto y precio en tu página y tu bot los recomienda solo por WhatsApp y en el chat de tu sitio.',
+    desc: 'Publica tus productos con foto y precio en tu página; tu asistente los recomienda en el chat de tu página y en WhatsApp cuando conectes tu número.',
     badge: 'NUEVO',
   },
   {
@@ -28,7 +28,7 @@ const FEATURES = [
   {
     icon: <Gift className="h-5 w-5 text-orange-400" />,
     title: 'Cupones automáticos',
-    desc: 'Código único por contacto. Se canjea respondiendo "CANJEAR". Rastreo de redención en tiempo real.',
+    desc: 'Un código único para cada cliente. Por WhatsApp se canjea respondiendo "CANJEAR" y ves en tu panel cuáles se usaron.',
     badge: null,
   },
   {
@@ -40,7 +40,7 @@ const FEATURES = [
   {
     icon: <Shield className="h-5 w-5 text-emerald-400" />,
     title: 'Seguro y confiable',
-    desc: 'Tus datos y los de tus clientes viajan cifrados. Nunca vendemos ni compartimos tus contactos.',
+    desc: 'Tus datos y los de tus clientes viajan cifrados. Nunca vendemos tus contactos ni los usamos para otra cosa.',
     badge: null,
   },
 ]

@@ -31,7 +31,7 @@ export default function PricingSection() {
           <p className="mt-4 text-gray-500">Sin contratos. Cancela cuando quieras.</p>
           <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/5 border border-white/10 px-4 py-1.5 text-xs text-gray-400">
             <Sparkles className="h-3.5 w-3.5 text-[#674CC4]" />
-            Te ayudamos a configurar tu asistente sin costo extra, en todos los planes
+            La mascota te guía para configurar tu asistente, sin costo extra en todos los planes
           </p>
         </div>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-3 items-start">

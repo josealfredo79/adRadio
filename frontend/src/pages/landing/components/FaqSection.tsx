@@ -3,13 +3,13 @@ import { ChevronDown } from 'lucide-react'
 
 const FAQ_ITEMS = [
   { q: '¿Necesito saber programar?', a: 'No. Si sabes mandar un WhatsApp, sabes usar IaRadio. Todo está diseñado para dueños de negocio, no para ingenieros.' },
-  { q: '¿Cómo aprende el bot sobre mi negocio?', a: 'Le cuentas de tu negocio por voz o por escrito y cargas tu catálogo con precios (desde el plan Negocio también puedes subir documentos). El bot contesta solo con esa información; si no sabe algo, te pregunta a ti por WhatsApp y aprende tu respuesta.' },
+  { q: '¿Cómo aprende el bot sobre mi negocio?', a: 'Le cuentas de tu negocio por voz o por escrito y cargas tu catálogo con precios (desde el plan Negocio también puedes subir documentos). El bot contesta solo con esa información; si no sabe algo, te pregunta a ti por WhatsApp y, si la guardas, aprende tu respuesta.' },
   { q: '¿El número de WhatsApp es el mío?', a: 'Arrancas sin conectar nada: tu bot atiende desde el primer día en tu página y tu cartel QR. Cuando quieras, te ayudamos a conectar tu propio número de WhatsApp; tus llaves de acceso se guardan cifradas.' },
   { q: '¿Qué pasa si me quedo sin mensajes?', a: 'Tu bot no se apaga: sigue contestando en modo económico. Puedes comprar 500 conversaciones más por $149 o escribirnos para cambiar de plan. Tus contactos y tu información se quedan igual.' },
   { q: '¿Puedo cancelar en cualquier momento?', a: 'Sí, sin penalizaciones ni contratos. Cancelas desde la pantalla de Planes y tu plan sigue activo hasta el final del mes pagado.' },
-  { q: '¿Funciona para cualquier tipo de negocio?', a: 'Sí. Restaurantes, farmacias, estéticas, tiendas de ropa, clínicas, servicios profesionales... cualquier negocio que use WhatsApp para comunicarse con clientes.' },
+  { q: '¿Funciona para mi tipo de negocio?', a: 'Funciona para la mayoría de negocios chicos: restaurantes, tiendas, estéticas, talleres, consultorios y servicios.' },
   { q: '¿En qué países funciona?', a: 'Por ahora atendemos negocios en México y cobramos en pesos.' },
-  { q: '¿Están seguros mis datos?', a: 'Sí. Todos los datos se almacenan cifrados en servidores en EE.UU. (Neon PostgreSQL). Nunca vendemos ni compartimos tus contactos. Cumplimos con buenas prácticas de seguridad (HTTPS, JWT, bcrypt).' },
+  { q: '¿Están seguros mis datos?', a: 'Sí. Tu información viaja cifrada (HTTPS) y se guarda en una base de datos cifrada. Nunca vendemos tus contactos ni los usamos para otra cosa. Para contestar, el texto de las pláticas pasa por servicios de IA; la lista está en el Aviso de privacidad.' },
 ]
 
 function FaqItem({ q, a, isOpen, onToggle }: { q: string; a: string; isOpen: boolean; onToggle: () => void }) {
@@ -60,7 +60,7 @@ export default function FaqSection() {
         <div className="mb-12 text-center">
           <p className="text-indigo-400 font-semibold text-sm uppercase tracking-widest mb-3">FAQ</p>
           <h2 className="text-4xl font-black text-white">Preguntas frecuentes</h2>
-          <p className="mt-3 text-sm text-gray-500">¿No encuentras tu respuesta? Escríbenos por WhatsApp.</p>
+          <p className="mt-3 text-sm text-gray-500">¿No encuentras tu respuesta? Pregúntale a nuestro asistente o escríbenos por <a href="https://wa.me/524437864292" target="_blank" rel="noopener noreferrer" className="underline hover:text-indigo-300">WhatsApp</a> o a <a href="mailto:iaradio@iaradio.online" className="underline hover:text-indigo-300">iaradio@iaradio.online</a>.</p>
         </div>
         <div className="glass rounded-3xl px-8 py-2">
           {FAQ_ITEMS.map((item, i) => (

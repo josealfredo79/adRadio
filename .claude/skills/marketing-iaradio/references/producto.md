@@ -16,6 +16,7 @@ Un asistente con IA que atiende a los clientes del negocio **en su página web y
 - **Prueba de 15 días sin tarjeta** (300 conversaciones, 50 envíos). Avisa a 3 días y a 1 día de que termine. Si el negocio lo usó, se alarga 5 días, una vez. Si no lo usó, queda en pausa sin borrar nada.
 - **Fundadores:** Arranque $319 y Negocio $629, solo pago mensual, **25 lugares** contados en la base de datos (`GET /founder-status` es público y dice cuántos quedan). La portada lo muestra y se esconde cuando se acaban.
 - **Pago anual:** 12 meses al precio de 10.
+- **Se paga solo con tarjeta** (Stripe, `payment_method_types=["card"]`): no hay OXXO ni transferencia. Puede frenar el pago de negocios chicos.
 - **Paquetes extra:** 500 conversaciones por $149 y 500 envíos por $99.
 - **Si se pasa de su cuota, el bot no se apaga:** sigue contestando en modo económico.
 - **Referidos:** quien recomienda y quien llega reciben 1 mes gratis cuando el nuevo paga. Solo cuenta con el registro web por correo (`/register?ref=CODIGO`), todavía no con el alta en el chat.
@@ -40,6 +41,7 @@ Un asistente con IA que atiende a los clientes del negocio **en su página web y
 - Mandar promociones de IaRadio a los dueños desde el Panel Admin: no hay botón ni plantilla de marketing.
 - Campañas de secuencia, saga o de varios días: ocultas, no funcionan.
 - Multi-número de WhatsApp.
+- Enlace "¿Quieres una así?" en las páginas de los negocios: hoy solo dicen "Página hecha con IaRadio", sin enlace (`PublicSitePage.tsx`).
 - Clientes que le escriben por WhatsApp a un negocio **sin número propio**: no se puede. Se le atiende en su página. Esos negocios tampoco mandan campañas por WhatsApp, solo por aviso web.
 - Cambiar de plan desde el panel: se hace por correo.
 - Testimonios o casos reales: todavía no hay. CityCell es un negocio **de prueba**, no un testimonio.

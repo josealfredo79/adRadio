@@ -598,7 +598,7 @@ export default function AgentChat({
             {/* En el chat de ventas de IaRadio (el que trae el botón del alta) el aviso
                 dice lo que se puede hacer ahí, no "Chat de IaRadio con IaRadio". */}
             {quickAsks.some((q) => q.action === 'onboard')
-              ? '📻 Pregúntame lo que quieras de IaRadio o arma tu página gratis aquí mismo, en 5 minutos.'
+              ? '📻 Pregúntame lo que quieras de IaRadio o arma tu página gratis aquí mismo, en unos 10 minutos.'
               : `📻 Chat de ${business.name} con IaRadio: te contestan al instante y no gasta tus datos de WhatsApp.`}
           </p>
           {turns.map((t, i) => {

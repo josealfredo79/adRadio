@@ -26,7 +26,7 @@ Si la fecha de verificación de esas notas tiene más de 3 meses, o la pieza dep
 
 | Fase | Dónde | Canales | Meta para pasar |
 |---|---|---|---|
-| 1. Piloto | Tlaxiaco | Visitas (Google Maps solo como ruta), QR a la página de alta, grupos de Facebook locales, enlace "¿Quieres una así?" en las páginas de los negocios | 3 negocios pagando y 2 casos reales en video |
+| 1. Piloto | Tlaxiaco | Convertir a los que están en prueba, visitas (Google Maps solo como ruta), QR a la página de alta, grupos de Facebook locales (el enlace "¿Quieres una así?" en las páginas de los negocios está por construir) | 3 negocios pagando y 2 casos reales en video |
 | 2. Región | Mixteca y Oaxaca | Anuncios clic-a-WhatsApp con pin y radio por ciudad, referidos, promotores locales | 15 pagando, y la mitad dados de alta solos |
 | 3. Nacional | México | Anuncios por ciudad y giro, aliados (contadores, cámaras de comercio, proveedores de negocios), contenido, referidos | Costo por cliente menor a 2 meses de lo que paga |
 

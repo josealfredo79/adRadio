@@ -850,7 +850,7 @@ export default function OnboardingFlow({
           {chip('Nada, seguir', pick('Nada, seguir', () => askNext(draft)), '👍', true)}
         </div>
       case 'phone':
-        return <form className="flex items-end gap-1.5" onSubmit={(e) => { e.preventDefault(); void askCode() }}>
+        return <div className="grid gap-1.5"><form className="flex items-end gap-1.5" onSubmit={(e) => { e.preventDefault(); void askCode() }}>
           <Honeypot value={trap} onChange={setTrap} />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Tu WhatsApp (10 dígitos)" type="tel"
             inputMode="tel" autoComplete="tel" maxLength={20} className={field} style={{ background: pal.field, color: pal.text }} aria-label="Tu WhatsApp" autoFocus />
@@ -860,6 +860,13 @@ export default function OnboardingFlow({
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Send size={19} />}
           </button>
         </form>
+          {/* La LFPDPPP pide el aviso de privacidad al pedir el teléfono del dueño. */}
+          <p className="px-2 text-[11px] leading-snug" style={{ color: pal.meta }}>
+            Te mando el código a este WhatsApp y ahí te aviso de los pedidos y preguntas de tu negocio. Al seguir aceptas
+            los <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline">Términos</a> y
+            el <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline">Aviso de privacidad</a>.
+          </p>
+        </div>
       case 'code':
         return <div className="grid gap-2">
           <input value={code} onChange={(e) => setCode(cleanCode(e.target.value))} placeholder="123456"

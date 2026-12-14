@@ -8,11 +8,12 @@ export default function LandingFooter() {
         <div className="flex items-center gap-2.5">
           <BrandMark className="h-7 w-7" />
           <span className="font-black text-white">IaRadio</span>
-          <span className="text-gray-600 text-sm">— Spots de radio con IA para WhatsApp</span>
+          <span className="text-gray-600 text-sm">— Asistente con IA para WhatsApp y tu página</span>
         </div>
         <div className="flex flex-col gap-2 text-sm text-gray-600 sm:items-end">
           <div>
             <strong>Contacto:</strong> <a href="mailto:iaradio@iaradio.online" className="hover:text-indigo-400 underline">iaradio@iaradio.online</a>
+            {' · '}WhatsApp: <a href="https://wa.me/524437864292" target="_blank" rel="noopener noreferrer" className="hover:text-indigo-400 underline">443 786 4292</a>
           </div>
           <div>
             <strong>Titular:</strong> Jose Alfredo Roman Cruz<br />
@@ -28,14 +29,6 @@ export default function LandingFooter() {
       </div>
       <div className="mx-auto mt-6 flex max-w-5xl flex-col items-center gap-2 sm:flex-row sm:justify-between">
         <div className="flex flex-wrap gap-5 text-sm text-gray-600">
-          <a
-            href="https://claude.ai/code/artifact/55e3de11-64da-4d3c-9524-9d0093f5c109"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-gray-300 transition-colors"
-          >
-            Centro de ayuda
-          </a>
           <Link to="/terms" className="hover:text-gray-300 transition-colors">Términos</Link>
           <Link to="/privacy" className="hover:text-gray-300 transition-colors">Privacidad</Link>
           <Link to="/data-deletion" className="hover:text-gray-300 transition-colors">Eliminación de datos</Link>

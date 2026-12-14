@@ -56,7 +56,7 @@ export const PLANS_CONFIG: PlanDefinition[] = [
     tagline: 'Para empezar a atender y vender en automático',
     features: [
       '300 conversaciones del bot al mes',
-      '150 envíos de campaña por WhatsApp',
+      '150 envíos de campaña por WhatsApp (con tu número conectado)',
       'Portal del cliente + notificaciones web ilimitadas',
       'Bot IA 24/7 con tus instrucciones',
       'Citas, pedidos y cupones',
@@ -76,18 +76,17 @@ export const PLANS_CONFIG: PlanDefinition[] = [
     tagline: 'Para el negocio que ya vende todos los días',
     features: [
       '1,000 conversaciones del bot al mes',
-      '500 envíos de campaña por WhatsApp',
+      '500 envíos de campaña por WhatsApp (con tu número conectado)',
       'Portal del cliente + notificaciones web ilimitadas',
-      'Bot que conoce tu catálogo e información',
+      'Sube documentos para que tu bot aprenda (PDF, Word, Excel)',
       'Banners y flyers con IA',
       '4 cuñas de radio con IA al mes',
       'Seguimiento automático de interesados',
       '2 usuarios',
     ],
     highlightFeatures: [
-      'Bot que conoce tu catálogo e información',
+      'Sube documentos para que tu bot aprenda (PDF, Word, Excel)',
       '4 cuñas de radio con IA al mes',
-      'Seguimiento automático de interesados',
     ],
   },
   {
@@ -102,7 +101,7 @@ export const PLANS_CONFIG: PlanDefinition[] = [
     tagline: 'Para crecer con equipo y campañas avanzadas',
     features: [
       '3,000 conversaciones del bot al mes',
-      '1,500 envíos de campaña por WhatsApp',
+      '1,500 envíos de campaña por WhatsApp (con tu número conectado)',
       'Todo lo de Negocio',
       '15 cuñas de radio con IA al mes',
       'Pruebas A/B de mensajes',

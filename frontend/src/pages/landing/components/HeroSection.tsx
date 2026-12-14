@@ -101,7 +101,7 @@ export default function HeroSection() {
             <div className="relative float-anim">
               <div className="absolute -top-3 -right-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[10px] font-bold text-white shadow-lg animate-pulse">
                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                Así se ve tu asistente
+                Ejemplo de tu asistente
               </div>
               <WhatsAppMockup />
               {/* La carita se asoma desde la primera pantalla: la demo de voz

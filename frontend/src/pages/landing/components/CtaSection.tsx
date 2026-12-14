@@ -68,7 +68,7 @@ export default function CtaSection() {
               ))}
               <span className="text-gray-400"> al mes</span>
             </p>
-            <p className="mt-2 text-xs text-indigo-400/70">Lo eliges cuando activas tu plan, después de tus 15 días gratis.</p>
+            <p className="mt-2 text-xs text-indigo-400/70">Precio fijo por 12 meses, solo en pago mensual. Lo eliges al activar tu plan y el lugar se aparta cuando pagas.</p>
           </div>
         )}
 

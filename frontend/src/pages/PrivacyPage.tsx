@@ -24,6 +24,7 @@ export default function PrivacyPage() {
               <p>Recopilamos información cuando te registras en IaRadio, creas una suscripción o usas nuestros servicios. Esto incluye:</p>
               <ul className="list-disc pl-5 mt-2 space-y-1 text-gray-400">
                 <li>Información de la cuenta (nombre, correo electrónico, nombre de la empresa).</li>
+                <li>Tu número de WhatsApp, para darte acceso con un código y avisarte de lo que pasa en tu negocio (pedidos, citas, preguntas de tus clientes y el estado de tu cuenta).</li>
                 <li>Datos de facturación (procesados de forma segura por Stripe; IaRadio no almacena números de tarjetas de crédito).</li>
                 <li>Información de uso de la plataforma.</li>
               </ul>
@@ -51,7 +52,7 @@ export default function PrivacyPage() {
             
             <section>
               <h2 className="text-xl font-bold text-white mb-3">4. Compartir con Terceros</h2>
-              <p>No compartimos tu información personal con terceros, excepto con proveedores de servicios necesarios para el funcionamiento de la plataforma (como Stripe para pagos, Cloudflare para almacenamiento, Meta (WhatsApp Cloud API) para mensajería, y servicios de IA como Anthropic, OpenAI, Voyage AI y Fish Audio para procesar textos y audios). Estos proveedores están sujetos a estrictas obligaciones de confidencialidad.</p>
+              <p>No compartimos tu información personal con terceros, excepto con proveedores de servicios necesarios para el funcionamiento de la plataforma (como Stripe para pagos, Cloudflare para almacenamiento, Meta (WhatsApp Cloud API) para mensajería, y servicios de IA para contestar, buscar en tu información y generar audios: Groq, Cloudflare, Google Gemini, Mistral, OpenRouter, Anthropic, Voyage AI, Microsoft (voz) y Fish Audio). Estos proveedores están sujetos a estrictas obligaciones de confidencialidad.</p>
             </section>
 
             {/* Requisito de Google para verificar el permiso calendar.events (uso limitado). */}
@@ -71,7 +72,8 @@ export default function PrivacyPage() {
               <p>Puedes solicitar la eliminación de tu cuenta y de todos los datos asociados, incluida la conexión con WhatsApp Business. Consulta las instrucciones en <Link to="/data-deletion" className="text-indigo-400 underline">Eliminación de datos</Link>.</p>
             </section>
 
-            <p className="pt-8 text-xs text-gray-500 border-t border-white/10">Última actualización: {new Date().toLocaleDateString()}</p>
+            <p className="pt-8 text-xs text-gray-500 border-t border-white/10">Responsable: Jose Alfredo Roman Cruz (IaRadio), Callejón del Bohemio No. 8A, Depto. 7 Altos, Col. Ricardo Flores Magón, Heroica Ciudad de Tlaxiaco, Oaxaca, C.P. 69800. Contacto: iaradio@iaradio.online.<br />
+              Última actualización: 14 de diciembre de 2026</p>
           </div>
         </div>
       </div>

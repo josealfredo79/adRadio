@@ -17,7 +17,7 @@ const STEPS = [
   {
     n: '03', icon: <MessageCircle className="h-6 w-6 text-green-400" />,
     title: 'El asistente atiende',
-    desc: 'Contesta, toma pedidos y agenda citas. Si no sabe algo, te pregunta a ti por WhatsApp y aprende tu respuesta.',
+    desc: 'Contesta, toma pedidos y agenda citas. Si no sabe algo, te pregunta a ti por WhatsApp y, si la guardas, aprende tu respuesta.',
     color: 'from-green-500/20 to-green-500/5',
   },
 ]
