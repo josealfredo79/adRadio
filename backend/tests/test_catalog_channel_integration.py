@@ -7,10 +7,11 @@ import uuid
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from starlette.requests import Request
 
 from app.api.v1.widget import widget_chat
+from app.config import settings
 from app.core.redis import close_redis
 from app.database import AsyncSessionLocal, engine
 from app.models.contact import Contact
@@ -246,5 +247,61 @@ class TestCatalogWebManyProducts:
                     )
             assert len(out["cards"]) == 5
             assert out["catalog_url"] is None
+        finally:
+            await _cleanup([user_id])
+
+
+class TestWidgetAgentCatalogCards:
+    """Prueba real CityCell 13-dic: el cliente identificado preguntó "¿qué
+    productos tienen?", la IA contestó con sus palabras ("Redmi Note modelo
+    15…") y solo salió la tarjeta del cargador (el único nombre que escribió
+    igual). Ahora salen las tarjetas de los productos reales."""
+
+    async def _ask(self, user_id, contact_id, message, agent_text):
+        from types import SimpleNamespace
+
+        from app.services.portal_service import make_portal_token
+
+        agent = AsyncMock(return_value=SimpleNamespace(text=agent_text, confirm=False))
+        with patch("app.services.customer_agent.handle", agent):
+            async with AsyncSessionLocal() as db:
+                return await widget_chat(
+                    request=_request(), advertiser_id=user_id,
+                    body={"message": message, "portal_token": make_portal_token(contact_id)},
+                    db=db, redis=None,
+                )
+
+    @pytest.mark.asyncio
+    async def test_agent_catalog_answer_gets_every_product_card(self):
+        user_id, contact_id = await _seed_advertiser_and_contact(slug=f"tienda-{uuid.uuid4().hex[:8]}")
+        try:
+            async with AsyncSessionLocal() as db:
+                for name, price in (("Redmi Note 15", 15000), ("Poco X65", 3000), ("Cargador marca", 120)):
+                    db.add(Product(advertiser_id=user_id, name=name, price=price, active=True))
+                await db.commit()
+
+            async with AsyncSessionLocal() as db:
+                charger = (await db.execute(select(Product).where(
+                    Product.advertiser_id == user_id, Product.name == "Cargador marca"))).scalar_one()
+            out = await self._ask(user_id, contact_id, "que productos tiene??",
+                                  "Tenemos el Redmi Note modelo 15, el Poco 65 y cargadores de marca a $120. "
+                                  f"{settings.BASE_URL}/p/{user_id}/{charger.id}")
+            assert sorted(c["name"] for c in out["cards"]) == ["Cargador marca", "Poco X65", "Redmi Note 15"]
+            assert out["catalog_url"] is None
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_agent_catalog_answer_with_many_products_adds_button(self):
+        user_id, contact_id = await _seed_advertiser_and_contact(slug=f"tienda-{uuid.uuid4().hex[:8]}")
+        try:
+            async with AsyncSessionLocal() as db:
+                for n in range(9):
+                    db.add(Product(advertiser_id=user_id, name=f"Funda {n}", price=80, active=True))
+                await db.commit()
+
+            out = await self._ask(user_id, contact_id, "¿Qué venden?", "Vendemos fundas de muchos modelos.")
+            assert len(out["cards"]) == 5
+            assert out["catalog_url"] and out["catalog_url"].endswith("#catalogo")
         finally:
             await _cleanup([user_id])

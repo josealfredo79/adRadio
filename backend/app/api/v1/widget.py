@@ -376,9 +376,23 @@ async def widget_chat(
             await db.rollback()
             logger.warning("[WIDGET-CHAT] Could not save web chat turn for contact=%s", contact.id, exc_info=True)
 
+    from app.services.claude_service import detect_catalog_intent
     from app.services.product_card_service import extract_product_cards, product_card
     try:
         cards = await extract_product_cards(reply, db)
+        if not from_catalog and detect_catalog_intent(message):
+            # Preguntó qué venden y la IA lo contestó con sus palabras: tarjetas de
+            # los productos reales, no solo el que trajo link o nombró igual.
+            from app.services.catalog_service import (
+                CATALOG_WEB_CARDS,
+                get_active_products,
+            )
+
+            products = await get_active_products(db, user.id)
+            shown = sorted(products, key=lambda p: not p.photo_url)[:CATALOG_WEB_CARDS]
+            if len(shown) > len(cards):
+                cards = [product_card(p) for p in shown]
+                from_catalog = True
         if not cards and channel_reply is None:
             # Respuesta del bot que habla de UN producto sin traer su link: su tarjeta con foto.
             from app.services.product_link_service import mentioned_product

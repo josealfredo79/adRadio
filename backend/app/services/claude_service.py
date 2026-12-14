@@ -399,7 +399,7 @@ Devuelve solo los 4 episodios separados por "---"."""
 # el pastel de 4 personas?"), no una petición de ver el catálogo completo.
 _CATALOG_KEYWORDS: frozenset[str] = frozenset([
     "catálogo", "catalogo", "menú", "menu", "carta de precios",
-    "qué venden", "que venden", "qué productos tienen", "que productos tienen",
+    "qué venden", "que venden", "qué productos tiene", "que productos tiene",
     "qué servicios ofrecen", "que servicios ofrecen", "qué tienen disponible",
     "lista de precios", "ver catalogo", "ver catálogo", "ver menu", "ver menú",
 ])
