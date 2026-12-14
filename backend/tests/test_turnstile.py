@@ -115,10 +115,10 @@ async def test_caso5_first_anonymous_message_needs_a_human_the_rest_do_not(on):
         with patch("app.services.rag_service.answer_with_rag", rag):
             async with AsyncSessionLocal() as db:
                 out = await widget_chat(request=_wreq(method="POST"), advertiser_id=uid,
-                                        body={"message": "hola", "session_id": "s-bot"}, db=db, redis=redis)
+                                        body={"message": "¿a qué hora abren?", "session_id": "s-bot"}, db=db, redis=redis)
             assert out["reply"] == turnstile.NOT_HUMAN and out["turnstile"] is True and rag.await_count == 0
             replies = []
-            for body in ({"message": "hola", "session_id": "s1", "turnstile_token": GOOD},
+            for body in ({"message": "¿a qué hora abren?", "session_id": "s1", "turnstile_token": GOOD},
                          {"message": "¿y mañana?", "session_id": "s1"}):
                 async with AsyncSessionLocal() as db:
                     replies.append((await widget_chat(request=_wreq(method="POST"), advertiser_id=uid,

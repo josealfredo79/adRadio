@@ -259,7 +259,7 @@ class TestLongOpenTab:
         user_id, cid, _ = await _seed()
         other_id, _, _ = await _seed()
         try:
-            _, rag = await _web_chat_expired_session(other_id, "hola", make_portal_token(cid))
+            _, rag = await _web_chat_expired_session(other_id, "¿a qué hora abren?", make_portal_token(cid))
             assert rag.await_args.kwargs["contact_id"] is None
             async with AsyncSessionLocal() as db:
                 rows = (await db.execute(select(Message).where(Message.contact_id == cid))).scalars().all()
@@ -272,7 +272,7 @@ class TestLongOpenTab:
     async def test_forged_token_is_anonymous(self):
         user_id, cid, _ = await _seed()
         try:
-            _, rag = await _web_chat_expired_session(user_id, "hola", make_portal_token(cid)[:-3] + "AAA")
+            _, rag = await _web_chat_expired_session(user_id, "¿a qué hora abren?", make_portal_token(cid)[:-3] + "AAA")
             assert rag.await_args.kwargs["contact_id"] is None
         finally:
             await _cleanup(user_id)

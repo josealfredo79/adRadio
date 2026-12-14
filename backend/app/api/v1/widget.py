@@ -31,6 +31,25 @@ CHAT_REDIS_PREFIX = "widget_chat:"
 CHAT_REDIS_TTL = 1800
 CHAT_MAX_HISTORY = 20
 WEB_STOP_WORDS = {"baja", "stop"}
+# El chat ya saludó al abrir: si el cliente solo contesta "hola", la IA volvía a
+# saludar casi igual. Se le contesta fijo (sin IA) y se le invita a tocar.
+_GREETING_WORDS = {"hola", "buenas", "buenos", "buen", "dia", "dias", "tardes", "noches",
+                   "que", "tal", "hey", "saludos", "ola", "hi", "hello"}
+_GREETING_CORE = {"hola", "buenas", "buenos", "buen", "hey", "saludos", "ola", "hi", "hello"}
+GREETING_FOLLOWUP = "¿Qué te gustaría saber? Toca una opción de abajo 👇 o escríbeme."
+
+
+def is_bare_greeting(message: str) -> bool:
+    """"hola", "Holaaa!!", "buenas tardes", "hola, qué tal 👋": solo un saludo."""
+    import re
+    import unicodedata
+
+    text = unicodedata.normalize("NFKD", message.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    words = [re.sub(r"(.)\1+$", r"\1", w) for w in re.findall(r"[a-z]+", text)]
+    if not words or len(words) > 4 or re.search(r"\d", text):
+        return False
+    return all(w in _GREETING_WORDS for w in words) and any(w in _GREETING_CORE for w in words)
 # Links a widget session to the Contact created via POST /widget/lead, so a
 # later /widget/chat call in the same session (same session_id) knows a real
 # Contact already exists and can hand off to widget_order_service.
@@ -285,6 +304,8 @@ async def widget_chat(
     if await answers_pending_order(db, user, contact, message, redis):
         channel_reply = await handle_widget_order(db, user, contact, message)
         from_order = channel_reply is not None
+    if channel_reply is None and not promo_note and is_bare_greeting(message):
+        channel_reply = GREETING_FOLLOWUP
     if channel_reply is None and contact is not None and not unverified:
         from app.services.customer_agent import handle as agent_handle
 

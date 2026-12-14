@@ -246,7 +246,7 @@ class TestWidgetChat:
                 async with AsyncSessionLocal() as db:
                     out = await widget_chat(
                         request=_request(method="POST"), advertiser_id=user_id,
-                        body={"message": "hola"}, db=db, redis=None,
+                        body={"message": "¿a qué hora abren?"}, db=db, redis=None,
                     )
             assert "asesor" in out["reply"].lower()
         finally:
