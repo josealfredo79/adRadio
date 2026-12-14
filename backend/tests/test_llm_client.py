@@ -520,3 +520,48 @@ class TestGroqSeveralModels:
             out = await chat_completion([{"role": "user", "content": "hola"}])
         assert out == "respaldo"
         assert groq.chat.completions.create.await_count == 1
+
+
+class TestGeminiSeveralModels:
+    """2026-12-14: Gemini también da su cupo gratis por modelo; con dos en la
+    lista, cuando el primero se satura contesta el segundo, en texto y con
+    herramientas (el agente del cliente y el Copiloto van primero a Gemini)."""
+
+    def _settings(self):
+        s = _base_settings()
+        s.GROQ_API_KEY, s.GROQ_CHAT_MODEL = "", ""
+        s.GEMINI_API_KEY, s.GEMINI_MODEL = "ge", "gemini-3.5-flash-lite, gemini-3.1-flash-lite"
+        s.OPENROUTER_API_KEY, s.OPENROUTER_MODEL = "", ""
+        s.ANTHROPIC_MODEL = "claude-haiku-4-5"
+        return s
+
+    @pytest.mark.asyncio
+    async def test_second_gemini_model_answers_text(self):
+        gemini = MagicMock()
+        gemini.chat.completions.create = AsyncMock(side_effect=[
+            RuntimeError("503 high demand"),
+            MagicMock(choices=[MagicMock(message=MagicMock(content="hola desde 3.1"))]),
+        ])
+        with patch("app.services.llm_client.settings", new=self._settings()), \
+             patch("app.services.llm_client._get_gemini_client", return_value=gemini):
+            out = await chat_completion([{"role": "user", "content": "hola"}])
+        assert out == "hola desde 3.1"
+        assert [c.kwargs["model"] for c in gemini.chat.completions.create.call_args_list] == [
+            "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+
+    @pytest.mark.asyncio
+    async def test_second_gemini_model_answers_with_tools(self):
+        from app.services.llm_client import tool_completion
+
+        gemini = MagicMock()
+        gemini.chat.completions.create = AsyncMock(side_effect=[
+            RuntimeError("429 quota"),
+            MagicMock(choices=[MagicMock(message=MagicMock(content="Sí, a $120", tool_calls=None))]),
+        ])
+        tools = [{"name": "buscar_producto", "description": "Busca", "input_schema": {"type": "object", "properties": {}}}]
+        with patch("app.services.llm_client.settings", new=self._settings()), \
+             patch("app.services.llm_client._get_gemini_client", return_value=gemini):
+            reply = await tool_completion([{"role": "user", "content": "¿tienen fundas?"}], system="s", tools=tools)
+        assert reply.text == "Sí, a $120"
+        assert reply.provider == "Gemini"
+        assert gemini.chat.completions.create.call_args.kwargs["model"] == "gemini-3.1-flash-lite"

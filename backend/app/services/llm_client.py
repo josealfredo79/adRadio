@@ -216,7 +216,8 @@ def _free_providers(judge: bool = False, economy: bool = False) -> list[tuple]:
         # Varios modelos separados por coma: Groq da 1,000 al día POR MODELO (2026-11-10).
         ("Groq", is_groq_configured, _get_groq_client, lambda: _models(settings.GROQ_CHAT_MODEL)),
         ("Cloudflare", is_cloudflare_configured, _get_cloudflare_client, lambda: [settings.CLOUDFLARE_MODEL]),
-        ("Gemini", is_gemini_configured, _get_gemini_client, lambda: [settings.GEMINI_MODEL]),
+        # Gemini también da su cupo gratis por modelo: varios separados por coma.
+        ("Gemini", is_gemini_configured, _get_gemini_client, lambda: _models(settings.GEMINI_MODEL)),
         ("Mistral", is_mistral_configured, _get_mistral_client, lambda: [settings.MISTRAL_MODEL]),
         ("OpenRouter", is_openrouter_configured, _get_openrouter_client, openrouter_models),
     ]
