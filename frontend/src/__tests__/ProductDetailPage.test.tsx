@@ -57,7 +57,7 @@ describe('ProductDetailPage', () => {
     renderPage(mockProduct)
     expect(screen.getByText('Taco al pastor')).toBeDefined()
     expect(screen.getByText('Con piña y cebolla')).toBeDefined()
-    expect(screen.getByText('$25.00')).toBeDefined()
+    expect(screen.getByText('$25')).toBeDefined()
   })
 
   it('shows a WhatsApp link pre-filled with the product name, addressed to the connected number', () => {

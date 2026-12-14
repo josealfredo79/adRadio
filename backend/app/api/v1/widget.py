@@ -292,8 +292,10 @@ async def widget_chat(
         if agent_reply is not None:
             channel_reply, confirm = agent_reply.text, agent_reply.confirm
             await drop_pending_orders(db, user, contact)
+    from_catalog = False
     if channel_reply is None:
         channel_reply = await handle_catalog_query(db, user, message)
+        from_catalog = channel_reply is not None
     if channel_reply is None:
         channel_reply = await handle_appointment_booking(db, user, contact, message, redis, channel="widget")
     if channel_reply is None:
@@ -407,8 +409,21 @@ async def widget_chat(
         except Exception:
             logger.warning("[WIDGET-CHAT] order quick replies failed", exc_info=True)
 
+    # No cupieron todos los productos: botón a la página con el catálogo completo.
+    catalog_url = None
+    if from_catalog:
+        try:
+            from app.services.catalog_service import (
+                catalog_page_url,
+                get_active_products,
+            )
+
+            catalog_url = catalog_page_url(user, len(await get_active_products(db, user.id)))
+        except Exception:
+            logger.warning("[WIDGET-CHAT] catalog url failed", exc_info=True)
+
     return {"reply": reply, "session_id": session_id, "cards": cards, "needs_contact": needs_contact,
-            "confirm": confirm, "quick_replies": quick_replies}
+            "confirm": confirm, "quick_replies": quick_replies, "catalog_url": catalog_url}
 
 
 @router.post("/lead/{advertiser_id}")

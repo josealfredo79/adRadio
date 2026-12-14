@@ -31,7 +31,8 @@ async def get_active_products(db: AsyncSession, advertiser_id) -> list[Product]:
 
 
 def _format_price(price) -> str:
-    return f"${price:,.2f}" if price is not None else "Cotizar"
+    # $120, no $120.00 (criterio del dueño); los centavos reales se quedan.
+    return f"${price:,.2f}".removesuffix(".00") if price is not None else "Cotizar"
 
 
 def format_catalog_text(products: list[Product], advertiser_id) -> str:
@@ -55,6 +56,31 @@ def format_catalog_text(products: list[Product], advertiser_id) -> str:
 
 
 CATALOG_HIGHLIGHTS = 3
+# Chat web: hasta aquí cabe todo (cada producto sale como tarjeta); con más, solo
+# estos y el botón "Ver catálogo completo" (catalog_page_url).
+CATALOG_WEB_CARDS = 5
+
+
+def format_catalog_web(products: list[Product], advertiser_id) -> str:
+    """Chat web con muchos productos: antes salían TODOS en texto (100 líneas
+    con su link largo) y solo 5 tarjetas. Ahora unos cuantos, primero los que
+    tienen foto (la tarjeta se ve mejor); el chat convierte cada link en
+    tarjeta y no muestra el link."""
+    if len(products) <= CATALOG_WEB_CARDS:
+        return format_catalog_text(products, advertiser_id)
+    shown = sorted(products, key=lambda p: not p.photo_url)[:CATALOG_WEB_CARDS]
+    lines = [f"📋 Tenemos *{len(products)} productos*. Aquí van algunos:\n"]
+    for p in shown:
+        lines.append(f"• {p.name} — {_format_price(p.price)}\n  {settings.BASE_URL}/p/{advertiser_id}/{p.id}")
+    return "\n".join(lines)
+
+
+def catalog_page_url(advertiser: User, product_count: int) -> str | None:
+    """A dónde lleva "Ver catálogo completo" en el chat web: solo si no
+    cupieron todos y el negocio tiene página publicada."""
+    if product_count <= CATALOG_WEB_CARDS or not advertiser.slug:
+        return None
+    return f"/sitio/{advertiser.slug}#catalogo"
 
 
 def format_catalog_whatsapp(products: list[Product], advertiser: User) -> str:
@@ -83,7 +109,8 @@ async def handle_catalog_query(
     keeps going with its normal flow: pedidos, citas, RAG, etc.).
 
     channel="web": un link por producto (el chat los convierte en tarjetas con
-    foto). channel="whatsapp": un solo link al catálogo en la web."""
+    foto), máximo CATALOG_WEB_CARDS. channel="whatsapp": un solo link al
+    catálogo en la web."""
     if not detect_catalog_intent(message):
         return None
     products = await get_active_products(db, advertiser.id)
@@ -91,7 +118,7 @@ async def handle_catalog_query(
         return NO_CATALOG_REPLY
     if channel == "whatsapp":
         return format_catalog_whatsapp(products, advertiser)
-    return format_catalog_text(products, advertiser.id)
+    return format_catalog_web(products, advertiser.id)
 
 
 def _significant_words(name: str) -> list[str]:

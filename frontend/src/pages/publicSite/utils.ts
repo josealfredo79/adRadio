@@ -1,7 +1,9 @@
+import { formatPesos } from '@/lib/utils'
+
 export const waDigits = (n: string) => n.replace(/\D/g, '')
 
-export const formatPrice = (price: string | null) =>
-  price === null ? 'Cotizar' : new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(price))
+// $350, no $350.00 (criterio del dueño); los centavos reales se quedan.
+export const formatPrice = (price: string | null) => (price === null ? 'Cotizar' : formatPesos(Number(price)))
 
 const CATEGORY_EMOJI: Record<string, string> = {
   restaurante: '🍽️', comida: '🍽️', cocina: '🍽️',

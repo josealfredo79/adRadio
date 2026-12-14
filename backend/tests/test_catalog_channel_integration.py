@@ -173,3 +173,78 @@ class TestCatalogViaWidget:
             mock_rag.assert_not_called()
         finally:
             await _cleanup([user_id])
+
+
+class TestCatalogWebManyProducts:
+    """2026-12-11: con 100 productos el chat web escribía los 100 (cada uno con
+    su link largo) y solo salían 5 tarjetas. Ahora 5 tarjetas y un botón a la
+    página con el catálogo completo; precios sin ".00"."""
+
+    @pytest.mark.asyncio
+    async def test_many_products_show_five_and_link_to_full_catalog(self):
+        user_id, _ = await _seed_advertiser_and_contact(slug=f"tienda-{uuid.uuid4().hex[:8]}")
+        try:
+            async with AsyncSessionLocal() as db:
+                for n in range(12):
+                    db.add(Product(advertiser_id=user_id, name=f"Funda {n:02d}", price=120, active=True,
+                                   photo_url="https://x/f.jpg" if n == 11 else None))
+                await db.commit()
+
+            with patch("app.services.rag_service.answer_with_rag", new_callable=AsyncMock) as mock_rag:
+                async with AsyncSessionLocal() as db:
+                    out = await widget_chat(
+                        request=_request(), advertiser_id=user_id,
+                        body={"message": "¿qué productos tienen?"}, db=db, redis=None,
+                    )
+            mock_rag.assert_not_called()
+            assert "12 productos" in out["reply"]
+            assert out["reply"].count("/p/") == 5
+            assert len(out["cards"]) == 5
+            # El que tiene foto va primero aunque por nombre sería el último.
+            assert out["cards"][0]["name"] == "Funda 11"
+            assert "$120" in out["reply"] and "$120.00" not in out["reply"]
+            async with AsyncSessionLocal() as db:
+                slug = (await db.get(User, user_id)).slug
+            assert out["catalog_url"] == f"/sitio/{slug}#catalogo"
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_few_products_show_all_without_button(self):
+        user_id, _ = await _seed_advertiser_and_contact(slug=f"tienda-{uuid.uuid4().hex[:8]}")
+        try:
+            async with AsyncSessionLocal() as db:
+                db.add(Product(advertiser_id=user_id, name="Cargador marca", price=120, active=True))
+                await db.commit()
+
+            with patch("app.services.rag_service.answer_with_rag", new_callable=AsyncMock):
+                async with AsyncSessionLocal() as db:
+                    out = await widget_chat(
+                        request=_request(), advertiser_id=user_id,
+                        body={"message": "¿qué productos tienen?"}, db=db, redis=None,
+                    )
+            assert "Cargador marca — $120\n" in out["reply"]
+            assert len(out["cards"]) == 1
+            assert out["catalog_url"] is None
+        finally:
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_many_products_without_page_has_no_button(self):
+        user_id, _ = await _seed_advertiser_and_contact()
+        try:
+            async with AsyncSessionLocal() as db:
+                for n in range(8):
+                    db.add(Product(advertiser_id=user_id, name=f"Mica {n}", price=50, active=True))
+                await db.commit()
+
+            with patch("app.services.rag_service.answer_with_rag", new_callable=AsyncMock):
+                async with AsyncSessionLocal() as db:
+                    out = await widget_chat(
+                        request=_request(), advertiser_id=user_id,
+                        body={"message": "¿qué venden?"}, db=db, redis=None,
+                    )
+            assert len(out["cards"]) == 5
+            assert out["catalog_url"] is None
+        finally:
+            await _cleanup([user_id])

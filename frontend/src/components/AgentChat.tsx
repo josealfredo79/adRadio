@@ -71,6 +71,15 @@ interface ChatTurn {
   at?: string
   // Botones del servidor para el paso actual (ej. qué día de la cita).
   quickReplies?: { label: string; value: string }[]
+  // No cupieron todos los productos: botón "Ver catálogo completo".
+  catalogUrl?: string
+}
+
+// Links a la página de un producto: con su tarjeta debajo, sobran en el texto.
+const PRODUCT_LINK_RE = /[ \t]*https?:\/\/\S+\/p\/[0-9a-f-]{36}\/[0-9a-f-]{36}\S*/gi
+
+function withoutProductLinks(text: string): string {
+  return text.replace(PRODUCT_LINK_RE, '').replace(/\n[ \t]*(?=\n)/g, '').trim()
 }
 
 interface HistoryMessage {
@@ -421,6 +430,7 @@ export default function AgentChat({
             at: new Date().toISOString(),
             cards,
             quickReplies: r.data.quick_replies ?? [],
+            catalogUrl: r.data.catalog_url ?? undefined,
             needsContact: !!r.data.needs_contact,
             confirm: !!r.data.confirm,
           },
@@ -638,7 +648,7 @@ export default function AgentChat({
                         )}
                         {t.promo && <PromoHeader promo={t.promo} pal={pal} />}
                         <span className="whitespace-pre-line break-words">
-                          {renderChatText(parsed ? parsed.text || 'Elige una opción:' : t.content)}
+                          {renderChatText(parsed ? parsed.text || 'Elige una opción:' : t.cards?.length ? withoutProductLinks(t.content) : t.content)}
                         </span>
                         {t.promo?.coupon && <PromoCoupon coupon={t.promo.coupon} color={color} onBrand={pal.onBrand} pal={pal} />}
                         {/* Hora y palomitas abajo a la derecha, como en WhatsApp. */}
@@ -768,6 +778,25 @@ export default function AgentChat({
                           </div>
                         ))}
                       </div>
+                    )}
+                    {t.catalogUrl && (
+                      <a
+                        href={t.catalogUrl}
+                        onClick={(e) => {
+                          // Ya está en la página del negocio: cierra el chat y baja al catálogo.
+                          const [path, hash] = t.catalogUrl!.split('#')
+                          const target = hash ? document.getElementById(hash) : null
+                          if (window.location.pathname === path && target) {
+                            e.preventDefault()
+                            onClose()
+                            target.scrollIntoView({ behavior: 'smooth' })
+                          }
+                        }}
+                        className="press mt-1.5 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold shadow-sm"
+                        style={{ background: color, color: pal.onBrand }}
+                      >
+                        <ShoppingBag size={16} /> Ver catálogo completo
+                      </a>
                     )}
                     {i === productAt && bookedAt < historyCount && (
                       knownToken ? (
