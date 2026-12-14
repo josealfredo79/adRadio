@@ -31,9 +31,9 @@ export default function CookieConsent() {
   if (CUSTOMER_APP.test(pathname)) return null
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[100]">
+    <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-[100]">
       <div className="mx-auto max-w-5xl px-2 pb-2 sm:px-4 sm:pb-4">
-        <div className="rounded-t-2xl bg-card/90 backdrop-blur-md border border-border shadow-lg px-4 py-2.5 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+        <div className="pointer-events-auto rounded-t-2xl bg-card/90 backdrop-blur-md border border-border shadow-lg px-4 py-2.5 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
           <p className="text-xs sm:text-sm text-muted-foreground flex-1 text-center sm:text-left">
             🍪 Usamos cookies propias y de terceros para mejorar tu experiencia. Al continuar navegando, aceptas su uso.
           </p>
