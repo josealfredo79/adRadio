@@ -498,6 +498,7 @@ export default function AgentChat({
 
   return (
     <div
+      data-agent-chat
       className={pane ? 'absolute inset-0 flex' : screen ? 'fixed inset-0 z-30 flex justify-center' : 'fixed inset-0 z-30 flex items-end justify-center sm:items-center'}
       style={screen ? { background: pal.wallpaper } : undefined}
       onClick={screen ? undefined : onClose}

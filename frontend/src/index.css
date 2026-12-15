@@ -269,3 +269,9 @@
     overflow: visible !important;
   }
 }
+
+/* Con el chat abierto, el aviso de cookies tapaba el botón de enviar: se
+   esconde mientras se platica y vuelve al cerrar el chat. */
+body:has([data-agent-chat]) .cookie-banner {
+  display: none;
+}
