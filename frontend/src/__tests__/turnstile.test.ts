@@ -88,4 +88,29 @@ describe('Turnstile (spec 2026-12-10-turnstile)', () => {
     prefetchTurnstileToken()
     expect(await getTurnstileToken()).toBe('tok-ok')
   })
+
+  it('when Cloudflare asks to tap the box it shows a hint and waits longer than 30 s', async () => {
+    vi.useFakeTimers()
+    try {
+      get.mockResolvedValue({ data: { site_key: '0x4AAA' } })
+      let opts: Record<string, unknown> = {}
+      window.turnstile = {
+        render: vi.fn((_el: HTMLElement, o: Record<string, unknown>) => {
+          opts = o
+          return 'w1'
+        }),
+        remove: vi.fn(),
+      }
+      const p = getTurnstileToken()
+      await vi.advanceTimersByTimeAsync(0)
+      ;(opts['before-interactive-callback'] as () => void)()
+      expect(document.body.textContent).toContain('Toca la casilla para seguir')
+      await vi.advanceTimersByTimeAsync(60000) // ya pasaron los 30 s normales
+      ;(opts.callback as (t: string) => void)('tok-tocado')
+      expect(await p).toBe('tok-tocado')
+      expect(document.body.textContent).not.toContain('Toca la casilla')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

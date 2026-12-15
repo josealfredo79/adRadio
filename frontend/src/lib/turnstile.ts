@@ -23,6 +23,8 @@ const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=exp
 // Cloudflare a veces tarda 8–15 s en dar el token (visto en prod 14-dic): con
 // 15 s se cortaba y salía "No pudimos confirmar que eres persona".
 const WAIT_MS = 30000
+// Si Cloudflare pide tocar la casilla, la persona tiene hasta 2 min para hacerlo.
+const INTERACTIVE_WAIT_MS = 120000
 // Un token dura 300 s en Cloudflare; uno sacado antes se usa solo si es más nuevo que esto.
 const PREFETCH_MAX_AGE_MS = 240000
 
@@ -87,11 +89,20 @@ async function freshToken(): Promise<string | undefined> {
     return undefined
   }
   return new Promise((resolve) => {
+    // Casi siempre Cloudflare decide solo y no se ve nada. Si pide tocar la
+    // casilla, se muestra al centro con un aviso (antes salía en una esquina,
+    // fuera del chat: nadie la veía, se acababa el tiempo y salía el error).
     const box = document.createElement('div')
-    box.style.position = 'fixed'
-    box.style.bottom = '8px'
-    box.style.right = '8px'
-    box.style.zIndex = '2147483647'
+    Object.assign(box.style, {
+      position: 'fixed', left: '50%', transform: 'translateX(-50%)',
+      bottom: 'calc(env(safe-area-inset-bottom, 0px) + 150px)', zIndex: '2147483647',
+    })
+    const label = document.createElement('div')
+    label.textContent = 'Toca la casilla para seguir 👇'
+    label.style.display = 'none'
+    label.style.marginBottom = '6px'
+    const slot = document.createElement('div')
+    box.append(label, slot)
     document.body.appendChild(box)
     let id: string | undefined
     const done = (token?: string) => {
@@ -104,9 +115,9 @@ async function freshToken(): Promise<string | undefined> {
       box.remove()
       resolve(token)
     }
-    const timer = setTimeout(() => done(undefined), WAIT_MS)
+    let timer = setTimeout(() => done(undefined), WAIT_MS)
     try {
-      id = ts.render(box, {
+      id = ts.render(slot, {
         sitekey: key,
         // Solo aparece si Cloudflare necesita que la persona toque algo.
         appearance: 'interaction-only',
@@ -114,6 +125,17 @@ async function freshToken(): Promise<string | undefined> {
         callback: (token: string) => done(token),
         'error-callback': () => done(undefined),
         'expired-callback': () => done(undefined),
+        'unsupported-callback': () => done(undefined),
+        'before-interactive-callback': () => {
+          // Le toca a la persona: se le avisa y se le da más tiempo.
+          label.style.display = 'block'
+          Object.assign(box.style, {
+            background: '#fff', color: '#111', borderRadius: '16px', padding: '10px 12px 6px', textAlign: 'center',
+            boxShadow: '0 8px 30px rgba(0,0,0,.35)', font: '600 14px system-ui, sans-serif',
+          })
+          clearTimeout(timer)
+          timer = setTimeout(() => done(undefined), INTERACTIVE_WAIT_MS)
+        },
       })
     } catch {
       done(undefined)
