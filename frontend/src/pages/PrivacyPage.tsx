@@ -47,6 +47,7 @@ export default function PrivacyPage() {
                 <li>Proveer y mantener nuestro servicio.</li>
                 <li>Procesar tus pagos y gestionar tu suscripción.</li>
                 <li>Enviar avisos técnicos, actualizaciones de seguridad y soporte.</li>
+                <li>Mandarte novedades y promociones de IaRadio por WhatsApp, solo si nos dijiste que sí (casilla al registrarte, el interruptor de Configuración o el botón «Sí, avísame»). Máximo una por semana; puedes dejar de recibirlas cuando quieras con el botón «Ya no quiero», escribiendo BAJA o en Configuración.</li>
               </ul>
             </section>
             

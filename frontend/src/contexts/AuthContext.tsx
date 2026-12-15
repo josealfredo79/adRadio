@@ -49,6 +49,8 @@ interface User {
   staff?: { name: string; services: string[] }[] | null
   payment_link?: string | null
   payment_transfer?: string | null
+  // Permiso para novedades de IaRadio por WhatsApp: 'yes' | 'no' | null (nunca respondió).
+  promo_consent?: string | null
 }
 
 export interface LoyaltyConfig {
@@ -71,7 +73,7 @@ interface AuthContextType {
   loading: boolean
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
-  register: (email: string, password: string, businessName?: string) => Promise<void>
+  register: (email: string, password: string, businessName?: string, promos?: boolean) => Promise<void>
   setUser: (user: User) => void
   // Vuelve a leer /me: el plan cambia por fuera (aviso de Stripe tras pagar,
   // cancelación) y el letrero del plan se quedaba como al abrir la pestaña.
@@ -127,7 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }
 
-  const register = async (email: string, password: string, businessName?: string) => {
+  const register = async (email: string, password: string, businessName?: string, promos = false) => {
     // Código de referido, si el visitante llegó con un link tipo /register?ref=ABC123
     const ref = new URLSearchParams(window.location.search).get('ref') || undefined
     await api.post('/auth/register', {
@@ -135,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       business_name: businessName,
       ref,
+      promos,
     })
   }
 

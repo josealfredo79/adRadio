@@ -214,6 +214,10 @@ async def _webhook(monkeypatch, *, bot_on_number: bool, owners: set[str], custom
         patch.object(mi, "customer_redirect_reply", AsyncMock(side_effect=lambda _db, n, **_: customers.get(n))),
         patch.object(mi, "send_platform_text", AsyncMock(return_value=("wamid", None))) as spt,
         patch.object(mi, "mark_window_open", AsyncMock()) as window,
+        # El permiso para promociones tiene sus pruebas (test_promo_consent.py).
+        patch.object(mi.promo_consent, "handle_central_reply", AsyncMock(return_value=False)),
+        patch.object(mi.promo_consent, "maybe_ask_owner", AsyncMock()),
+        patch.object(mi.promo_consent, "maybe_ask_contact", AsyncMock()),
     ):
         await mi.meta_incoming.__wrapped__(request, db=db)
     # Todo el que le escribe al central abre su ventana de 24h, con la hora de

@@ -14,6 +14,7 @@ import FollowupSettingsCard from '@/components/FollowupSettingsCard'
 import LoyaltySettingsCard from '@/components/LoyaltySettingsCard'
 import CounterQrCard from '@/components/CounterQrCard'
 import DirectoryCard from '@/components/DirectoryCard'
+import PromoConsentToggle from '@/components/PromoConsentToggle'
 import { planDisplayName } from '@/lib/plans'
 
 const CATEGORIES = [
@@ -625,6 +626,7 @@ export default function SettingsPage() {
             Aquí te avisamos de pedidos y citas, y te preguntamos lo que tu bot no sepa contestar. Usa tu celular, no el número del negocio.
           </p>
         </div>
+        <PromoConsentToggle />
       </div>
 
       <WhatsappWizard />

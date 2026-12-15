@@ -11,6 +11,8 @@ _WIDGET_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3}$|^#[0-9a-fA-F]{6}$")
 
 
 class ProfileUpdate(BaseModel):
+    # Interruptor "Novedades de IaRadio por WhatsApp" en Configuración.
+    promos: bool | None = None
     business_name: str | None = None
     business_category: str | None = None
     city: str | None = None

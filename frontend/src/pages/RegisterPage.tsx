@@ -13,6 +13,8 @@ export default function RegisterPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
+  // Permiso para promociones (spec 2026-12-14): sin marcar.
+  const [promos, setPromos] = useState(false)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value })
@@ -23,7 +25,7 @@ export default function RegisterPage() {
     setError('')
     setLoading(true)
     try {
-      await register(form.email, form.password, form.businessName)
+      await register(form.email, form.password, form.businessName, promos)
       navigate(`/verify-email?email=${encodeURIComponent(form.email)}`)
     } catch (err: unknown) {
       setError(getApiError(err, 'Error al registrarse'))
@@ -98,6 +100,12 @@ export default function RegisterPage() {
             {error && (
               <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-400">{error}</div>
             )}
+
+            <label className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300">
+              <input type="checkbox" checked={promos} onChange={(e) => setPromos(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-brand-500" />
+              Quiero recibir novedades y promociones de IaRadio por WhatsApp (máximo una por semana).
+            </label>
 
             <p className="text-xs text-gray-400 dark:text-gray-500">
               Al registrarte aceptas nuestros{' '}

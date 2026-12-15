@@ -112,6 +112,12 @@ async def signup(
     if created:
         profile = body.get("profile") if isinstance(body.get("profile"), dict) else {}
         user = await create_owner(db, phone=phone, name=name, profile=profile, color=body.get("color"))
+        if body.get("promos") is True:
+            # Marcó "Quiero recibir novedades…" (sin marcar = nunca respondió: el Copiloto pregunta después).
+            from app.services import promo_consent
+
+            promo_consent.apply(user, True, "alta_chat")
+            await db.commit()
         capture_event("user_registered", user_id=user.id, properties={"via": "chat", "business_name": name})
     tokens = await issue_session(user, response, redis)
     return {**tokens.model_dump(), "slug": user.slug or "", "created": created, "business_name": user.business_name or ""}

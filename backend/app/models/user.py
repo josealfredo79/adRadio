@@ -144,6 +144,14 @@ class User(Base):
     trial_extended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Última vez que el dueño abrió su panel (indicio de uso de la prueba).
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Permiso para promociones de IaRadio (spec 2026-12-14-permiso-promociones):
+    # 'yes' | 'no' | None = nunca respondió. Solo 'yes' recibe promociones.
+    promo_consent: Mapped[str | None] = mapped_column(String(3))
+    promo_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    promo_consent_source: Mapped[str | None] = mapped_column(String(20))
+    # Se pregunta con botones una sola vez; máximo una promoción por semana.
+    promo_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_promo_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_founder: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # "monthly" (default) | "annual" — Stripe solo factura una vez al año en el
     # segundo caso, así que la recarga mensual de mensajes no puede depender

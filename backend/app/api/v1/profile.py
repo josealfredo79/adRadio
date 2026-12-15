@@ -103,7 +103,13 @@ async def update_profile(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    for field, value in body.model_dump(exclude_none=True).items():
+    data = body.model_dump(exclude_none=True)
+    promos = data.pop("promos", None)
+    if promos is not None:
+        from app.services import promo_consent
+
+        promo_consent.apply(current_user, promos, "configuracion")
+    for field, value in data.items():
         setattr(current_user, field, value)
     try:
         await db.commit()

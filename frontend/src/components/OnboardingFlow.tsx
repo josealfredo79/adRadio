@@ -204,6 +204,8 @@ export default function OnboardingFlow({
   const [triedCode, setTriedCode] = useState('')
   const [sentAt, setSentAt] = useState(0)
   const [trap, setTrap] = useState('')
+  // Permiso para promociones (spec 2026-12-14): sin marcar; solo un Sí explícito cuenta.
+  const [promos, setPromos] = useState(false)
   const [published, setPublished] = useState<{ slug: string; created: boolean } | null>(null)
   // Ese WhatsApp ya tenía un negocio: se pregunta qué hacer (no se enseña su link).
   const [existing, setExisting] = useState<string | null>(null)
@@ -556,7 +558,7 @@ export default function OnboardingFlow({
     setError(null)
     try {
       const { data } = await api.post('/auth/whatsapp/signup', {
-        phone, code: value, name: draft.business_name, profile: draft, color: cardColor,
+        phone, code: value, name: draft.business_name, profile: draft, color: cardColor, promos,
       })
       setAccessToken(data.access_token)
       if (!data.created) {
@@ -860,6 +862,10 @@ export default function OnboardingFlow({
             {busy ? <Loader2 size={18} className="animate-spin" /> : <Send size={19} />}
           </button>
         </form>
+          <label className="flex items-start gap-2 px-2 text-xs leading-snug" style={{ color: pal.text }}>
+            <input type="checkbox" checked={promos} onChange={(e) => setPromos(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
+            Quiero recibir novedades y promociones de IaRadio por WhatsApp (máximo una por semana).
+          </label>
           {/* La LFPDPPP pide el aviso de privacidad al pedir el teléfono del dueño. */}
           <p className="px-2 text-[11px] leading-snug" style={{ color: pal.meta }}>
             Te mando el código a este WhatsApp y ahí te aviso de los pedidos y preguntas de tu negocio. Al seguir aceptas

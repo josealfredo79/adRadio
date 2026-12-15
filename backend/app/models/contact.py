@@ -48,6 +48,14 @@ class Contact(Base):
     # alguien personal; 'ask' = por confirmar. Con cualquier valor, el bot no le
     # contesta ni le manda promos o seguimientos (ver CUSTOMERS_ONLY).
     contact_role: Mapped[str | None] = mapped_column(String(12))
+    # Permiso para promociones de IaRadio (spec 2026-12-14-permiso-promociones):
+    # 'yes' | 'no' | None = nunca respondió. Solo 'yes' recibe promociones.
+    promo_consent: Mapped[str | None] = mapped_column(String(3))
+    promo_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    promo_consent_source: Mapped[str | None] = mapped_column(String(20))
+    # Se pregunta con botones una sola vez; máximo una promoción por semana.
+    promo_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_promo_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     # Plantilla de AUTENTICACIÓN (botón "Copiar código") para que el cliente
     # entre a su cuenta /mi con su número. Ver docs/NUMERO_CENTRAL_IARADIO.md.
     IARADIO_OTP_TEMPLATE_NAME: str = "codigo_acceso"
+    # Promociones de IaRadio a quien dijo Sí (spec 2026-12-14-permiso-promociones).
+    # Apagado al subir: se prende en Railway (adRadio y worker) cuando la plantilla
+    # de Marketing esté aprobada y haya método de pago en Meta.
+    IARADIO_PROMOS_ENABLED: bool = False
+    IARADIO_PROMO_DAILY_CAP: int = 100
     IARADIO_OTP_TEMPLATE_LANG: str = "es_MX"
     # Cuenta del cliente /mi (entrar con número + código). Encenderlo en
     # Railway cuando Meta apruebe la plantilla de arriba; apagado, /mi dice

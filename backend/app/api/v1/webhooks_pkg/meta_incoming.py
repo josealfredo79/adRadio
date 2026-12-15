@@ -23,6 +23,7 @@ from app.core.crypto import EncryptedValue, decrypt_secret
 from app.core.rate_limiter import limiter
 from app.database import get_db
 from app.models.user import User
+from app.services import promo_consent
 from app.services.central_number_redirect import customer_redirect_reply
 from app.services.inbound_pipeline import InboundMessage, process_inbound_message
 from app.services.message_status_service import apply_status_update
@@ -360,7 +361,18 @@ async def meta_incoming(
                 others = []
                 for msg in messages:
                     from_number = f"+{msg.get('from', '')}"
-                    if bot_owner and not await is_registered_owner(db, from_number):
+                    is_owner = await is_registered_owner(db, from_number)
+                    # Botones del permiso para promociones o «Ya no quiero» de una
+                    # promoción: se guardan y no le llegan al Copiloto ni al bot.
+                    try:
+                        if await promo_consent.handle_central_reply(
+                            db, msg, is_owner=is_owner, account_id=bot_owner[0] if bot_owner else None
+                        ):
+                            continue
+                    except Exception:
+                        logger.exception("[META WEBHOOK] Promo consent reply failed for wamid=%s", msg.get("id"))
+                        continue
+                    if bot_owner and not is_owner:
                         try:
                             redirect = await customer_redirect_reply(db, from_number, central_account_id=bot_owner[0])
                         except Exception:
@@ -379,6 +391,11 @@ async def meta_incoming(
                         await _handle_platform_message(db, msg)
                     except Exception:
                         logger.exception("[META WEBHOOK] Owner channel failed for wamid=%s", msg.get("id"))
+                        continue
+                    try:
+                        await promo_consent.maybe_ask_owner(db, from_number)
+                    except Exception:
+                        logger.exception("[META WEBHOOK] Promo consent question failed for wamid=%s", msg.get("id"))
                 if not others:
                     continue
                 messages = others
@@ -476,5 +493,12 @@ async def meta_incoming(
                                                   send_buttons=None if is_central else _send_buttons)
                 except Exception:
                     logger.exception("[META WEBHOOK] Pipeline failed for advertiser=%s wamid=%s", advertiser.id, wamid)
+                    continue
+                if is_central:
+                    # Interesado del bot de ventas: tras su primera respuesta, ¿quiere promociones?
+                    try:
+                        await promo_consent.maybe_ask_contact(db, advertiser.id, from_number)
+                    except Exception:
+                        logger.exception("[META WEBHOOK] Promo consent question failed for wamid=%s", wamid)
 
     return {"received": True}

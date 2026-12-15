@@ -22,6 +22,8 @@ class RegisterRequest(BaseModel):
     password: str
     business_name: str
     ref: str | None = None  # código de referido (opcional) — ver /me/referral
+    # Casilla "Quiero recibir novedades y promociones de IaRadio por WhatsApp" (sin marcar).
+    promos: bool = False
 
     _validate_password = field_validator("password")(_validate_password_strength)
 
@@ -73,6 +75,8 @@ class UserOut(BaseModel):
     phone: str | None
     whatsapp_number: str | None
     meta_connection_status: str = "not_connected"
+    # Permiso para novedades de IaRadio por WhatsApp: 'yes' | 'no' | None.
+    promo_consent: str | None = None
     subscription_status: str
     current_plan: str
     messages_remaining: int

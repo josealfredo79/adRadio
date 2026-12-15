@@ -139,6 +139,10 @@ async def unsubscribe(db, contact) -> None:
     un "gracias" después de BAJA dispararía la promo con charge=False."""
     contact.status = "unsubscribed"
     contact.engagement_score = 0
+    # BAJA también quita el permiso para promociones (spec 2026-12-14, caso 10).
+    from app.services.promo_consent import apply as apply_promo_consent
+
+    apply_promo_consent(contact, False, "baja")
     await db.execute(
         update(Message)
         .where(

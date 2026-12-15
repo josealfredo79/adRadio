@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import api from '@/lib/api'
 import MascotAbCard from '@/pages/admin/MascotAbCard'
+import IaRadioPromosCard from '@/pages/admin/IaRadioPromosCard'
 import PilotCard from '@/pages/admin/PilotCard'
 import { formatNumber, formatCurrency } from '@/lib/utils'
 import {
@@ -168,6 +169,7 @@ export default function AdminDashboardPage() {
       </div>
 
       <MascotAbCard />
+      <IaRadioPromosCard />
     </div>
   )
 }

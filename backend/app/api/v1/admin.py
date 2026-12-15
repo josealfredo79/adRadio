@@ -417,3 +417,41 @@ async def pilot_overview(db: AsyncSession = Depends(get_db)):
         "vendido_30d": vendido.get(u.id, 0.0),
     } for u in owners]
     return {"embudo": funnel, "semanas": weeks, "negocios": negocios}
+
+
+# ── Promociones de IaRadio (spec 2026-12-14-permiso-promociones, casos 11 a 16) ──
+
+class IaRadioPromoBody(BaseModel):
+    name: str
+    language: str
+
+
+@router.get("/admin/iaradio-promos")
+async def iaradio_promos_summary(
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis_optional),
+) -> dict:
+    """Cuántos tienen permiso, costo estimado y plantillas de Marketing aprobadas."""
+    from app.services import iaradio_promos
+
+    out = await iaradio_promos.summary(db, redis)
+    out["templates"] = await iaradio_promos.approved_templates(db)
+    return out
+
+
+@router.post("/admin/iaradio-promos")
+async def iaradio_promos_send(
+    body: IaRadioPromoBody,
+    db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis_optional),
+) -> dict:
+    from app.services import iaradio_promos
+
+    try:
+        active = await iaradio_promos.start(db, redis, body.name, body.language)
+    except iaradio_promos.PromoError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    from app.workers.tasks import send_iaradio_promos
+
+    send_iaradio_promos.apply_async(queue="campaigns")
+    return {"active": active}

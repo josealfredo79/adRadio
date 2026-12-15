@@ -1089,6 +1089,29 @@ def daily_health_check():
 
 
 @celery_app.task
+def send_iaradio_promos():
+    """Celery Beat (cada hora) y al mandar desde el Panel Admin: reparte la
+    promoción de IaRadio activa a quien dijo Sí (iaradio_promos.py)."""
+    async def _run():
+        import redis.asyncio as aioredis
+
+        from app.config import settings
+        from app.database import CeleryAsyncSessionLocal as AsyncSessionLocal
+        from app.services.iaradio_promos import run
+
+        redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        try:
+            async with AsyncSessionLocal() as db:
+                result = await run(db, redis)
+            if result.get("status") not in ("idle", "outside_hours"):
+                logger.info("[PROMO] %s", result)
+        finally:
+            await redis.aclose()
+
+    run_async(_run())
+
+
+@celery_app.task
 def poll_meta_quality_ratings():
     """Celery Beat: refresh the real quality_rating (GREEN/YELLOW/RED) from
     Meta's Graph API for every connected advertiser. The webhook

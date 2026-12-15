@@ -179,7 +179,43 @@ async def send_platform_text(
         return None, str(e)[:100]
 
 
-async def send_platform_buttons(to: str, body: str, buttons: list[tuple[str, str]]) -> tuple[str | None, str | None]:
+async def send_platform_template(
+    to: str, name: str, language: str, params: list[str]
+) -> tuple[str | None, int | None, str | None]:
+    """Manda una plantilla aprobada desde el número central, sin probar antes
+    el texto libre (para promociones de IaRadio: siempre es plantilla, aunque
+    la persona haya escrito hace poco). Devuelve (wamid, código de error de
+    Meta, mensaje de error); el código sirve para saber si el problema es de
+    la plantilla (hay que parar todo el envío) o solo de esa persona."""
+    token = await platform_token() if platform_enabled() else None
+    if not token:
+        return None, None, "platform_not_configured"
+    template: dict = {"name": name, "language": {"code": language}}
+    if params:
+        template["components"] = [
+            {"type": "body", "parameters": [{"type": "text", "text": _template_param(p)} for p in params]}
+        ]
+    try:
+        data = await graph_request(
+            f"{settings.IARADIO_WA_PHONE_NUMBER_ID}/messages",
+            token=token,
+            method="POST",
+            body={
+                "messaging_product": "whatsapp",
+                "to": normalize_recipient(to),
+                "type": "template",
+                "template": template,
+            },
+        )
+        return (data.get("messages") or [{}])[0].get("id"), None, None
+    except MetaApiError as e:
+        logger.warning("[PLATFORM WA] Template %s to %s failed: %s", name, to, e)
+        return None, e.code, str(e)[:200]
+
+
+async def send_platform_buttons(
+    to: str, body: str, buttons: list[tuple[str, str]], *, fallback: bool = True
+) -> tuple[str | None, str | None]:
     """Mensaje con botones de respuesta rápida (máx. 3; título ≤ 20 caracteres).
     Solo se usa respondiendo a algo que el dueño acaba de escribir, así que
     siempre cae dentro de la ventana de 24h. Si Meta lo rechaza, manda el
@@ -210,6 +246,11 @@ async def send_platform_buttons(to: str, body: str, buttons: list[tuple[str, str
         )
         return (data.get("messages") or [{}])[0].get("id"), None
     except MetaApiError as e:
+        if not fallback:
+            # La pregunta de promociones: si no salen los botones, no se manda
+            # como texto ni como plantilla (se cobraría y Meta podría reclasificarla).
+            logger.warning("[PLATFORM WA] Buttons to %s failed (%s) — not sent", to, e)
+            return None, str(e)[:100]
         logger.warning("[PLATFORM WA] Buttons to %s failed (%s) — sending as text", to, e)
         options = " / ".join(title for _, title in buttons)
         return await send_platform_text(to, f"{body}\n\nResponde: {options}")

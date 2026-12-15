@@ -35,6 +35,7 @@ from app.schemas.auth import (
     TokenResponse,
     VerifyEmailRequest,
 )
+from app.services import promo_consent
 from app.services.analytics_service import capture_event, identify_user
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,8 @@ async def register(
         email_verified=False,
         referred_by_id=referred_by_id,
     )
+    if body.promos:
+        promo_consent.apply(user, True, "registro")
     # Reintenta con un nuevo código en el improbable caso de colisión (6
     # caracteres del alfabeto de generate_referral_code, ~887M combinaciones).
     for _attempt in range(5):

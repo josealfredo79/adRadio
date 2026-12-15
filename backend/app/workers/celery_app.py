@@ -64,11 +64,16 @@ celery_app.conf.update(
         "app.workers.tasks.worker_heartbeat": {"queue": "campaigns"},
         "app.workers.tasks.send_whatsapp_guide_notices": {"queue": "campaigns"},
         "app.workers.tasks.daily_health_check": {"queue": "campaigns"},
+        "app.workers.tasks.send_iaradio_promos": {"queue": "campaigns"},
     },
 )
 
 # Celery Beat schedule
 celery_app.conf.beat_schedule = {
+    "send-iaradio-promos": {
+        "task": "app.workers.tasks.send_iaradio_promos",
+        "schedule": 3600.0,  # cada hora: sigue la promoción activa (tope diario, 10 am a 7 pm)
+    },
     "worker-heartbeat": {
         "task": "app.workers.tasks.worker_heartbeat",
         "schedule": 300.0,  # every 5 min — /health/ready avisa si pasa de 15 (heartbeat.py)
