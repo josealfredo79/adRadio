@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const get = vi.fn()
 vi.mock('@/lib/api', () => ({ default: { get: (...a: unknown[]) => get(...a) } }))
 
-import { _resetTurnstileForTests, getTurnstileToken } from '@/lib/turnstile'
+import { _resetTurnstileForTests, getTurnstileToken, prefetchTurnstileToken } from '@/lib/turnstile'
 
 // Turnstile falso: cada render entrega un token nuevo (como Cloudflare).
 function fakeTurnstile() {
@@ -51,5 +51,41 @@ describe('Turnstile (spec 2026-12-10-turnstile)', () => {
   it('caso 6: if the site key cannot be read it sends without a token (the server decides)', async () => {
     get.mockRejectedValue(new Error('red'))
     expect(await getTurnstileToken()).toBeUndefined()
+  })
+
+  it('a token fetched when the chat opens is used on the first send, only once', async () => {
+    get.mockResolvedValue({ data: { site_key: '0x4AAA' } })
+    const ts = fakeTurnstile()
+    prefetchTurnstileToken()
+    prefetchTurnstileToken() // abrir dos veces no saca dos
+    expect(await getTurnstileToken()).toBe('tok-1')
+    expect(await getTurnstileToken()).toBe('tok-2') // el adelantado ya se gastó
+    expect(ts.render).toHaveBeenCalledTimes(2)
+  })
+
+  it('an old prefetched token is not reused (Cloudflare expires them)', async () => {
+    get.mockResolvedValue({ data: { site_key: '0x4AAA' } })
+    fakeTurnstile()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    prefetchTurnstileToken()
+    now.mockReturnValue(1_000_000 + 250_000)
+    expect(await getTurnstileToken()).toBe('tok-2')
+    now.mockRestore()
+  })
+
+  it('if the prefetch failed it tries again on send', async () => {
+    get.mockResolvedValue({ data: { site_key: '0x4AAA' } })
+    let n = 0
+    window.turnstile = {
+      render: vi.fn((_el: HTMLElement, opts: Record<string, unknown>) => {
+        n += 1
+        const k = n
+        setTimeout(() => (k === 1 ? (opts['error-callback'] as () => void)() : (opts.callback as (t: string) => void)('tok-ok')), 0)
+        return `w${k}`
+      }),
+      remove: vi.fn(),
+    }
+    prefetchTurnstileToken()
+    expect(await getTurnstileToken()).toBe('tok-ok')
   })
 })

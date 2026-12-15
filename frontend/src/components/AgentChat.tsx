@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { FaceMood } from '@/components/BotFace'
 import MascotSmart from '@/components/MascotSmart'
 import api from '@/lib/api'
-import { getTurnstileToken } from '@/lib/turnstile'
+import { getTurnstileToken, prefetchTurnstileToken } from '@/lib/turnstile'
 import { ArrowLeft, CheckCheck, ClipboardList, Copy, Info, Mic, Send, ShoppingBag, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { isDarkTheme, type SiteThemeDef } from '@/pages/publicSite/theme'
 import BubbleTail from '@/components/BubbleTail'
@@ -249,6 +249,8 @@ export default function AgentChat({
           .then((r) => r.data.session_id as string)
           .catch(() => null)
       : Promise.resolve(null) // visitante: la sesión la crea el primer mensaje
+    // Visitante: la verificación contra robots se saca mientras lee o habla, no al mandar.
+    if (!portalToken) prefetchTurnstileToken()
     inputRef.current?.focus()
   }, [portalToken, promoId])
 

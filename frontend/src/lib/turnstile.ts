@@ -20,10 +20,15 @@ declare global {
 }
 
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-const WAIT_MS = 15000 // si Cloudflare pide tocar algo, darle tiempo
+// Cloudflare a veces tarda 8–15 s en dar el token (visto en prod 14-dic): con
+// 15 s se cortaba y salía "No pudimos confirmar que eres persona".
+const WAIT_MS = 30000
+// Un token dura 300 s en Cloudflare; uno sacado antes se usa solo si es más nuevo que esto.
+const PREFETCH_MAX_AGE_MS = 240000
 
 let siteKey: Promise<string> | null = null
 let script: Promise<TurnstileApi> | null = null
+let ready: { token: Promise<string | undefined>; at: number } | null = null
 
 function getSiteKey(): Promise<string> {
   siteKey ??= Promise.resolve()
@@ -53,8 +58,26 @@ function loadScript(): Promise<TurnstileApi> {
   return script
 }
 
-/** Token nuevo de un solo uso, o undefined si está apagado o no se pudo. */
+/** Empieza a sacar el token desde que se abre el chat: así, cuando la persona
+ * manda su primer mensaje, ya está listo y no espera a Cloudflare. */
+export function prefetchTurnstileToken(): void {
+  if (ready && Date.now() - ready.at < PREFETCH_MAX_AGE_MS) return
+  ready = { token: freshToken(), at: Date.now() }
+}
+
+/** Token de un solo uso (el sacado antes si sigue bueno, si no uno nuevo), o
+ * undefined si está apagado o no se pudo. */
 export async function getTurnstileToken(): Promise<string | undefined> {
+  const pending = ready
+  ready = null // cada token sirve una sola vez
+  if (pending && Date.now() - pending.at < PREFETCH_MAX_AGE_MS) {
+    const token = await pending.token
+    if (token) return token
+  }
+  return freshToken()
+}
+
+async function freshToken(): Promise<string | undefined> {
   const key = await getSiteKey()
   if (!key) return undefined
   let ts: TurnstileApi
@@ -102,4 +125,5 @@ export async function getTurnstileToken(): Promise<string | undefined> {
 export function _resetTurnstileForTests() {
   siteKey = null
   script = null
+  ready = null
 }

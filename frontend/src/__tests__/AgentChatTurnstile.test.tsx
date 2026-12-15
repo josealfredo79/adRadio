@@ -13,7 +13,7 @@ vi.mock('@/lib/api', () => ({
   getApiError: () => 'error',
 }))
 const token = vi.hoisted(() => ({ n: 0 }))
-vi.mock('@/lib/turnstile', () => ({ getTurnstileToken: vi.fn(async () => `ts-${++token.n}`) }))
+vi.mock('@/lib/turnstile', () => ({ getTurnstileToken: vi.fn(async () => `ts-${++token.n}`), prefetchTurnstileToken: vi.fn() }))
 vi.mock('@/components/MascotSmart', () => ({ default: () => null }))
 vi.mock('@/components/Mascot3D', () => ({ default: () => null }))
 vi.mock('@/lib/useSpeaker', () => ({
