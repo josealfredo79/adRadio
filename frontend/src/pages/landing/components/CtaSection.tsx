@@ -33,7 +33,7 @@ export default function CtaSection() {
   const founder = useFounderStatus()
 
   return (
-    <section className="px-5 py-28 relative overflow-hidden">
+    <section id="fundadores" className="px-5 py-28 relative overflow-hidden scroll-mt-20">
       <div className="pointer-events-none absolute inset-0 mesh-bg" />
       <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(ellipse 60% 60% at 50% 50%, rgba(99,102,241,0.18) 0%, transparent 70%)' }} />
 

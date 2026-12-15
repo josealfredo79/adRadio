@@ -175,7 +175,7 @@ export default function PlansPage() {
                 Programa Fundadores — quedan {founderStatus.slots_left} de {founderStatus.slots_total} lugares
               </p>
               <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
-                Precio bloqueado por 12 meses en Arranque y Negocio, a cambio de un testimonio o caso de estudio.
+                Precio bloqueado por 12 meses en Arranque y Negocio. Solo pago mensual.
               </p>
             </div>
           </div>

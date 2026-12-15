@@ -1,6 +1,6 @@
 # Permiso para promociones (IaRadio)
 
-Fecha: 2026-12-14 · Estado: construida 2026-12-15 (16 casos con prueba; backend 2427 y web 349 pruebas en verde), pendiente de revisor-dinero y despliegue
+Fecha: 2026-12-14 · Estado: DESPLEGADA 5fb191a 2026-12-15 (16 casos con prueba; backend 2427 y web 349 pruebas en verde), pendiente de revisor-dinero y despliegue
 
 ## Qué y para quién
 IaRadio quiere mandar promociones por WhatsApp a dueños e interesados sin que Meta castigue el número central. Para eso, **solo recibe promociones quien dijo Sí de forma explícita**, con fecha y origen guardados, y se puede salir con un botón. Primera entrega: el permiso de **IaRadio** (dueños + interesados del bot de ventas) y el envío desde el Panel Admin.
