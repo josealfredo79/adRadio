@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import SEO from '@/components/SEO'
 import LandingNav from './components/LandingNav'
 import HeroSection from './components/HeroSection'
@@ -12,7 +13,22 @@ import FaqSection from './components/FaqSection'
 import CtaSection from './components/CtaSection'
 import LandingFooter from './components/LandingFooter'
 
+// Links con ancla (#fundadores en la plantilla de promoción, #precios…): la
+// portada se arma después de cargar, así que el navegador no encuentra la
+// sección y se queda arriba. Se baja a mano cuando ya existe; se repite un poco
+// después porque imágenes y la mascota 3D mueven el alto de la página.
+function useScrollToHash() {
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1))
+    if (!id) return
+    const go = () => document.getElementById(id)?.scrollIntoView({ block: 'start' })
+    const timers = [50, 600, 1500].map((ms) => window.setTimeout(go, ms))
+    return () => timers.forEach((t) => window.clearTimeout(t))
+  }, [])
+}
+
 export default function LandingPage() {
+  useScrollToHash()
   return (
     <>
       <SEO />
