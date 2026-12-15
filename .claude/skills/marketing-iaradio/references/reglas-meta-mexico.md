@@ -4,7 +4,11 @@
 
 ## Permiso (opt-in): obligatorio
 - Política de WhatsApp Business: *"You may only contact people on WhatsApp if: (a) they have given you their mobile phone number or username; and (b) you have received opt-in permission from the recipient"*. Fuente: https://whatsappbusiness.com/policy/ (business.whatsapp.com/policy redirige ahí).
-- El permiso debe decir el nombre del negocio (IaRadio). Puede ser general, no solo para WhatsApp. Formas válidas: SMS, sitio web, teléfono (IVR), en persona o en papel. Fuente: https://developers.facebook.com/documentation/business-messaging/whatsapp/getting-opt-in
+- El permiso debe confirmar *"that they wish to receive subsequent messages or calls from a particular business"* y *"clearly state the business's name"*. Puede ser general, no solo para WhatsApp. Ejemplos oficiales: SMS, sitio web, teléfono (IVR), en persona o en papel; *"It is up to businesses to determine the method of opt-in"*. Fuente: https://developers.facebook.com/documentation/business-messaging/whatsapp/getting-opt-in
+- **Que la persona escriba primero NO aparece como permiso** en la página oficial ni en la política (revisado el 14-dic-2026): solo abre la ventana de 24 h. Para promociones después, pide el permiso explícito.
+- Meta recomienda *"Obtaining separate opt-in by specific message category"* (avisos de cuenta por un lado, promociones por otro) para que no te bloqueen. Es recomendación, no prohibición.
+- Bajas: *"You must respect all requests (either on or off WhatsApp) by a person to block, discontinue, or otherwise opt out"* y *"Do not … spam, or surprise people"*. Política actualizada el 23-sep-2026: https://whatsappbusiness.com/policy/
+- **Ojo en el producto:** `inbound_pipeline.py` marca `consent_status="confirmed"` a cualquier contacto que contestó una vez, y eso le permite recibir campañas por plantilla. Es más flojo que la regla oficial (riesgo para todos los negocios y para la cuenta de IaRadio).
 - Para escribir primero hay que usar una plantilla aprobada. Fuera de la ventana de 24 h solo salen plantillas. La ventana se abre o se reinicia cuando la persona escribe **o llama**.
 - La política sanciona *"enviar mensajes a las personas a gran escala sin la debida autorización"*.
 

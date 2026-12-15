@@ -15,9 +15,9 @@ Si la fecha de verificación de esas notas tiene más de 3 meses, o la pieza dep
 
 ## Reglas que no se rompen
 
-1. **Nadie recibe un WhatsApp de IaRadio sin haber dado su número y su permiso a nombre de "IaRadio".** Una plantilla aprobada no es permiso. Formas válidas: el negocio escribió primero (anuncio, QR, enlace), se registró, o aceptó en persona o en papel.
+1. **Nadie recibe un WhatsApp de IaRadio sin haber dado su número y su permiso a nombre de "IaRadio".** Una plantilla aprobada no es permiso. **Escribir primero no es permiso para promociones:** solo abre 24 h para contestarle. El permiso tiene que decir que acepta recibir mensajes de IaRadio (casilla, botón "Sí, avísame", papel o en persona), y conviene pedirlo por separado para avisos de su cuenta y para promociones.
 2. **Nada de listas:** ni números sacados de Google Maps, Facebook o directorios, ni listas compradas, ni plugins de prospección (Apollo, ZoomInfo, Clay, Vibe Prospecting, Bright Data). Google prohíbe guardar esos teléfonos y Meta castiga el envío sin permiso.
-3. **El número central es el corazón**, porque manda los avisos a dueños, los códigos de acceso, el Copiloto y las alertas. Los límites de Meta son **por portafolio**, así que una campaña mala lo tumba todo. Nunca se usa para mandar a gente que no escribió primero.
+3. **El número central es el corazón**, porque manda los avisos a dueños, los códigos de acceso, el Copiloto y las alertas. Los límites de Meta son **por portafolio**, así que una campaña mala lo tumba todo. Nunca se usa para escribirle a gente sin permiso explícito.
 4. **Solo afirmaciones verdaderas.** Nada de testimonios, cifras, descuentos ni cuentas regresivas inventados, aunque digan "ejemplo". Una cifra sin fuente no se publica. Un testimonio va con nombre real y permiso escrito.
 5. **Toda publicidad lleva el nombre de IaRadio y una forma de contacto**, y toda plantilla de marketing una forma de darse de baja (por ley de protección al consumidor y por Meta).
 6. **El producto manda:** si la pieza necesita algo que está en "lo que NO existe" de `producto.md`, se dice que no existe o se propone construirlo con la skill `nueva-funcion`. Nunca se anuncia como si existiera.
