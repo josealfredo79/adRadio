@@ -619,3 +619,45 @@ async def test_si_no_salen_los_botones_no_se_manda_como_texto(monkeypatch):
     wamid, error = await pw.send_platform_buttons("+5215511111111", pc.QUESTION, pc.BUTTONS, fallback=False)
     assert wamid is None and error
     text.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_promo_solo_a_quien_no_paga(monkeypatch):
+    """Precio Fundador (decisión 2026-12-15): no les llega a los que ya pagan ni a
+    los Fundadores, tampoco por su registro de interesado."""
+    async with _Promos(monkeypatch) as p:
+        paga, fundador = p._num(), p._num()
+        async with AsyncSessionLocal() as db:
+            payer = User(email=f"paga-{uuid.uuid4().hex[:6]}@ejemplo.com", password_hash="x", business_name="Paga",
+                         phone=f"+{paga}", promo_consent="yes", subscription_status="active")
+            founder = User(email=f"fund-{uuid.uuid4().hex[:6]}@ejemplo.com", password_hash="x", business_name="F",
+                           phone=f"+{fundador}", promo_consent="yes", is_founder=True)
+            db.add_all([payer, founder,
+                        Contact(advertiser_id=p.account.id, phone=f"+{paga}", promo_consent="yes")])
+            await db.commit()
+            p.owner_ids += [payer.id, founder.id]
+            summary = await ip.summary(db, p.redis)
+            assert summary["eligible_not_paying"] <= summary["eligible"] - 2
+            with pytest.raises(ip.PromoError):
+                await ip.start(db, p.redis, "promo_diciembre", "es_MX", audience="nadie")
+            active = await ip.start(db, p.redis, "promo_diciembre", "es_MX", audience="not_paying")
+            assert active["audience"] == "not_paying"
+            await ip.run(db, p.redis, now=NOON_MX)
+        sent = p.sent_to()
+        assert p.n["owner_yes"] in sent and p.n["lead_yes"] in sent  # en prueba e interesado sí
+        assert paga not in sent and fundador not in sent
+
+
+@pytest.mark.asyncio
+async def test_promo_a_todos_incluye_a_quien_paga(monkeypatch):
+    async with _Promos(monkeypatch) as p:
+        paga = p._num()
+        async with AsyncSessionLocal() as db:
+            payer = User(email=f"paga-{uuid.uuid4().hex[:6]}@ejemplo.com", password_hash="x", business_name="Paga",
+                         phone=f"+{paga}", promo_consent="yes", subscription_status="active")
+            db.add(payer)
+            await db.commit()
+            p.owner_ids.append(payer.id)
+            await ip.start(db, p.redis, "promo_diciembre", "es_MX")
+            await ip.run(db, p.redis, now=NOON_MX)
+        assert paga in p.sent_to()

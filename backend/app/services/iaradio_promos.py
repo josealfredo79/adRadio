@@ -66,7 +66,16 @@ def _cutoff(now: datetime, started_at: datetime | None) -> datetime:
     return min(week_ago, started_at) if started_at else week_ago
 
 
-def _owner_filter(now: datetime, account_id=None, started_at: datetime | None = None):
+# A quién va la promoción (decisión del dueño 2026-12-15): "all" o "not_paying"
+# (precio Fundador: a quien ya paga no le sirve, no puede tener otra suscripción).
+AUDIENCES = ("all", "not_paying")
+
+
+def _paying():
+    return or_(User.subscription_status == "active", User.is_founder.is_(True))
+
+
+def _owner_filter(now: datetime, account_id=None, started_at: datetime | None = None, audience: str = "all"):
     cutoff = _cutoff(now, started_at)
     conds = [
         User.promo_consent == "yes",
@@ -76,7 +85,17 @@ def _owner_filter(now: datetime, account_id=None, started_at: datetime | None = 
     ]
     if account_id is not None:
         conds.append(User.id != account_id)
+    if audience == "not_paying":
+        conds.append(~_paying())
     return conds
+
+
+async def _paying_phones(db: AsyncSession) -> set[str]:
+    """Números de dueños que pagan: con "not_paying" tampoco les llega como interesados."""
+    from app.services.customer_account import canonical_phone
+
+    rows = (await db.execute(select(User.phone, User.whatsapp_number).where(_paying()))).all()
+    return {p for p in (canonical_phone(n) for row in rows for n in row if n) if p}
 
 
 def _contact_filter(now: datetime, account_id, started_at: datetime | None = None):
@@ -113,12 +132,18 @@ async def summary(db: AsyncSession, redis) -> dict:
     owners_yes = (await db.execute(select(func.count()).select_from(User).where(User.promo_consent == "yes"))).scalar_one()
     leads_yes = 0
     eligible = (await db.execute(select(func.count()).select_from(User).where(*_owner_filter(now, account_id)))).scalar_one()
+    eligible_owners_not_paying = (await db.execute(select(func.count()).select_from(User).where(
+        *_owner_filter(now, account_id, audience="not_paying")))).scalar_one()
+    leads_eligible = 0
     if account_id:
         leads_yes = (await db.execute(select(func.count()).select_from(Contact).where(
             Contact.advertiser_id == account_id, Contact.promo_consent == "yes", Contact.status == "active",
         ))).scalar_one()
-        eligible += (await db.execute(select(func.count()).select_from(Contact).where(
+        leads_eligible = (await db.execute(select(func.count()).select_from(Contact).where(
             *_contact_filter(now, account_id)))).scalar_one()
+    eligible += leads_eligible
+    # Aproximado: un interesado con el número de un dueño que paga no cuenta al mandar.
+    eligible_not_paying = eligible_owners_not_paying + leads_eligible
     active = await _get_json(redis, ACTIVE_KEY)
     return {
         "enabled": settings.IARADIO_PROMOS_ENABLED,
@@ -127,6 +152,8 @@ async def summary(db: AsyncSession, redis) -> dict:
         "eligible": eligible,
         "cost_per_message": COST_MXN,
         "estimated_cost": round(eligible * COST_MXN, 2),
+        "eligible_not_paying": eligible_not_paying,
+        "estimated_cost_not_paying": round(eligible_not_paying * COST_MXN, 2),
         "daily_cap": settings.IARADIO_PROMO_DAILY_CAP,
         "sent_today": await _sent_today(redis),
         "active": active,
@@ -152,17 +179,20 @@ async def approved_templates(db: AsyncSession) -> list[dict]:
     ]
 
 
-async def start(db: AsyncSession, redis, name: str, language: str) -> dict:
+async def start(db: AsyncSession, redis, name: str, language: str, audience: str = "all") -> dict:
     """El admin manda una promoción: queda activa y el worker la reparte."""
     if not settings.IARADIO_PROMOS_ENABLED:
         raise PromoError("Las promociones están apagadas (IARADIO_PROMOS_ENABLED).")
     if redis is None:
         raise PromoError("Sin Redis no se puede mandar.")
+    if audience not in AUDIENCES:
+        raise PromoError("¿A quién le mando? Elige todos o solo quienes todavía no pagan.")
     if await _get_json(redis, ACTIVE_KEY):
         raise PromoError("Ya hay una promoción saliendo. Espera a que termine.")
     if not any(t["name"] == name and t["language"] == language for t in await approved_templates(db)):
         raise PromoError("Esa plantilla no está aprobada como Marketing en Meta (o lleva variables).")
-    active = {"name": name, "language": language, "started_at": datetime.now(timezone.utc).isoformat()}
+    active = {"name": name, "language": language, "audience": audience,
+              "started_at": datetime.now(timezone.utc).isoformat()}
     await redis.set(ACTIVE_KEY, json.dumps(active))
     await redis.delete(ERROR_KEY)
     logger.info("[PROMO] promoción %s (%s) activada", name, language)
@@ -200,8 +230,9 @@ async def _send_batch(db: AsyncSession, redis, active: dict, now: datetime) -> d
     account = await central_account(db)
     account_id = account.id if account else None
     started = _parse_dt(active.get("started_at"))
+    audience = active.get("audience") or "all"
     people: list = list((await db.execute(
-        select(User).where(*_owner_filter(now, account_id, started)).order_by(User.promo_consent_at)
+        select(User).where(*_owner_filter(now, account_id, started, audience)).order_by(User.promo_consent_at)
     )).scalars().all())
     if account_id:
         people += list((await db.execute(
@@ -213,6 +244,8 @@ async def _send_batch(db: AsyncSession, redis, active: dict, now: datetime) -> d
         return {"status": "done", "sent": 0}
 
     sent, seen = 0, await _phones_saying_no(db, account_id)
+    if audience == "not_paying":
+        seen |= await _paying_phones(db)
     day_key = SENT_KEY.format(now.astimezone(TZ).date().isoformat())
     for person in people:
         if sent >= room:

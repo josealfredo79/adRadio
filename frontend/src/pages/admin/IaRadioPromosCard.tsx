@@ -12,12 +12,17 @@ type Summary = {
   eligible: number
   cost_per_message: number
   estimated_cost: number
+  eligible_not_paying: number
+  estimated_cost_not_paying: number
   daily_cap: number
   sent_today: number
-  active: { name: string; started_at?: string } | null
+  active: { name: string; started_at?: string; audience?: Audience } | null
   last_error: { code: number | null; error: string | null; at: string } | null
   templates: Template[]
 }
+
+// A quién va: el precio Fundador no les sirve a los que ya pagan (decisión 2026-12-15).
+type Audience = 'not_paying' | 'all'
 
 // Pesos sin ".00" cuando son enteros ($73), con centavos si no ($0.73).
 const pesos = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
@@ -26,12 +31,13 @@ export default function IaRadioPromosCard() {
   const qc = useQueryClient()
   const [pick, setPick] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [audience, setAudience] = useState<Audience>('not_paying')
   const { data, isLoading, isError } = useQuery<Summary>({
     queryKey: ['admin', 'iaradio-promos'],
     queryFn: () => api.get('/admin/iaradio-promos').then((r) => r.data),
   })
   const send = useMutation({
-    mutationFn: (t: Template) => api.post('/admin/iaradio-promos', { name: t.name, language: t.language }),
+    mutationFn: (t: Template) => api.post('/admin/iaradio-promos', { name: t.name, language: t.language, audience }),
     onSuccess: () => {
       setConfirming(false)
       void qc.invalidateQueries({ queryKey: ['admin', 'iaradio-promos'] })
@@ -40,6 +46,8 @@ export default function IaRadioPromosCard() {
   if (isLoading) return <div className="h-40 animate-pulse rounded-xl bg-muted" />
   if (isError || !data) return null
   const chosen = data.templates.find((t) => `${t.name}|${t.language}` === pick) ?? null
+  const count = audience === 'all' ? data.eligible : data.eligible_not_paying
+  const cost = audience === 'all' ? data.estimated_cost : data.estimated_cost_not_paying
 
   return (
     <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -98,17 +106,30 @@ export default function IaRadioPromosCard() {
             ))}
           </select>
           {chosen && <p className="whitespace-pre-line rounded-lg bg-muted px-3 py-2 text-sm text-foreground">{chosen.body}</p>}
+          <fieldset className="space-y-1 text-sm text-foreground">
+            <legend className="mb-1 font-medium">¿A quién?</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="audience" checked={audience === 'not_paying'}
+                onChange={() => { setAudience('not_paying'); setConfirming(false) }} />
+              Solo quienes todavía no pagan ({data.eligible_not_paying}) — para precio Fundador
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="audience" checked={audience === 'all'}
+                onChange={() => { setAudience('all'); setConfirming(false) }} />
+              Todos los que dijeron Sí ({data.eligible})
+            </label>
+          </fieldset>
           {send.isError && <p className="text-sm text-red-600">{getApiError(send.error, 'No se pudo mandar')}</p>}
           {chosen && !confirming && (
-            <button type="button" onClick={() => setConfirming(true)} disabled={data.eligible === 0}
+            <button type="button" onClick={() => setConfirming(true)} disabled={count === 0}
               className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-              Mandar a {data.eligible} personas
+              Mandar a {count} personas
             </button>
           )}
           {chosen && confirming && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm text-foreground">
-                ¿Seguro? Cuesta ≈ {pesos(data.estimated_cost)} y hoy salen máximo {data.daily_cap}.
+                ¿Seguro? Cuesta ≈ {pesos(cost)} y hoy salen máximo {data.daily_cap}.
               </span>
               <button type="button" onClick={() => send.mutate(chosen)} disabled={send.isPending}
                 className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">

@@ -28,6 +28,7 @@ function wrap(node: React.ReactNode) {
 
 const SUMMARY = {
   enabled: true, owners_yes: 3, leads_yes: 7, eligible: 10, cost_per_message: 0.73, estimated_cost: 7.3,
+  eligible_not_paying: 8, estimated_cost_not_paying: 5.84,
   daily_cap: 100, sent_today: 0, active: null, last_error: null,
   templates: [{ name: 'promo_diciembre', language: 'es_MX', body: '¡15 días gratis!' }],
 }
@@ -70,10 +71,25 @@ describe('Permiso para promociones (web)', () => {
     expect(await screen.findByText('Dueños con Sí')).toBeDefined()
     expect(screen.getByText(/≈ \$7\.30/)).toBeDefined()
     fireEvent.change(screen.getByLabelText('Plantilla'), { target: { value: 'promo_diciembre|es_MX' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Mandar a 10 personas' }))
+    // Por defecto solo a quien todavía no paga (precio Fundador).
+    fireEvent.click(screen.getByRole('button', { name: 'Mandar a 8 personas' }))
     expect(post).not.toHaveBeenCalled() // primero confirma
+    expect(screen.getByText(/≈ \$5\.84/)).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Sí, mandar' }))
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/admin/iaradio-promos', { name: 'promo_diciembre', language: 'es_MX' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/admin/iaradio-promos',
+      { name: 'promo_diciembre', language: 'es_MX', audience: 'not_paying' }))
+  })
+
+  it('the admin can send to everyone who said yes', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ data: SUMMARY })
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { active: { name: 'promo_diciembre' } } })
+    wrap(<IaRadioPromosCard />)
+    fireEvent.change(await screen.findByLabelText('Plantilla'), { target: { value: 'promo_diciembre|es_MX' } })
+    fireEvent.click(screen.getByLabelText(/Todos los que dijeron Sí/))
+    fireEvent.click(screen.getByRole('button', { name: 'Mandar a 10 personas' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, mandar' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/admin/iaradio-promos',
+      { name: 'promo_diciembre', language: 'es_MX', audience: 'all' }))
   })
 
   it('caso 15: switched off, the card does not offer to send', async () => {

@@ -424,6 +424,7 @@ async def pilot_overview(db: AsyncSession = Depends(get_db)):
 class IaRadioPromoBody(BaseModel):
     name: str
     language: str
+    audience: str = "all"  # "all" | "not_paying"
 
 
 @router.get("/admin/iaradio-promos")
@@ -448,7 +449,7 @@ async def iaradio_promos_send(
     from app.services import iaradio_promos
 
     try:
-        active = await iaradio_promos.start(db, redis, body.name, body.language)
+        active = await iaradio_promos.start(db, redis, body.name, body.language, body.audience)
     except iaradio_promos.PromoError as e:
         raise HTTPException(status_code=409, detail=str(e))
     from app.workers.tasks import send_iaradio_promos
