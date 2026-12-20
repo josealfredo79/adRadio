@@ -272,6 +272,8 @@
 
 /* Con el chat abierto, el aviso de cookies tapaba el botón de enviar: se
    esconde mientras se platica y vuelve al cerrar el chat. */
-body:has([data-agent-chat]) .cookie-banner {
+/* En el celular, con el menú abierto, tapaba "Cerrar sesión". */
+body:has([data-agent-chat]) .cookie-banner,
+body:has([data-mobile-menu]) .cookie-banner {
   display: none;
 }
