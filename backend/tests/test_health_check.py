@@ -1,6 +1,7 @@
 """Chequeo diario 8 am (spec docs/specs/2026-12-02-vigilancia-y-autoarreglo.md, Fase B, casos 6-11).
 
 Base y Redis reales; solo se simulan las llamadas que salen (IA, Voyage, Meta)."""
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -36,6 +37,11 @@ def _probes(**result):
                 raise error
         return fn
     return patch.object(hc, "_ai_probes", lambda: [(n, make(e)) for n, e in result.items()])
+
+
+@pytest.fixture(autouse=True)
+def no_retry_wait(monkeypatch):
+    monkeypatch.setattr(hc, "RETRY_WAIT_S", 0)
 
 
 @pytest.fixture
@@ -74,6 +80,31 @@ async def test_daily_check_reports_dead_ai_key(redis, quiet_outside, monkeypatch
     assert "Anthropic: la llave no sirve" in text and "ANTHROPIC_API_KEY" in text
     assert "Mistral: no contestó (TimeoutError)" in text
     assert "IA funcionando: 2 de 4 (Groq, Gemini)" in text and not text.startswith("🔴")
+
+
+@pytest.mark.asyncio
+async def test_ai_that_fails_once_is_asked_again_before_alarming():
+    """Gemini "no contestó" el 20-dic y al día siguiente sí: una falla de red
+    pasajera se vuelve a preguntar; una llave mala no (no va a cambiar)."""
+    calls = {"Gemini": 0, "Anthropic": 0}
+
+    def flaky(name, error_first, error_after):
+        async def fn():
+            calls[name] += 1
+            raise_ = error_first if calls[name] == 1 else error_after
+            if raise_ is not None:
+                raise raise_
+        return fn
+
+    probes = [("Groq", AsyncMock(return_value=None)),
+              ("Gemini", flaky("Gemini", ConnectionError("blip"), None)),
+              ("Anthropic", flaky("Anthropic", _auth_error(), _auth_error()))]
+    report = hc.Report()
+    with patch.object(hc, "_ai_probes", lambda: probes):
+        await hc.check_ai(report)
+    assert calls == {"Gemini": 2, "Anthropic": 1}
+    assert report.ai_ok == ["Groq", "Gemini"]
+    assert len(report.problems) == 1 and report.problems[0].startswith("Anthropic: la llave no sirve")
 
 
 @pytest.mark.asyncio
@@ -222,3 +253,22 @@ def test_anthropic_without_credit_counts_as_dead_key():
         "Your credit balance is too low to access the Anthropic API.",
         response=httpx.Response(400, request=httpx.Request("POST", "https://x")), body=None)
     assert hc._is_auth_error(e) is True
+
+
+def test_worker_code_uses_the_worker_engine():
+    """platform_token y el conteo del plan corren en la web y en el worker: en
+    el worker, el grupo de conexiones de la web tronaba con "Event loop is
+    closed" al cerrar una conexión de un asyncio.run anterior (19-dic)."""
+    from app.database import ContextSessionLocal, _get_celery_engine
+    from app.database import engine as web_engine
+    from app.workers.task_helpers.common import run_async
+
+    async def bind():
+        session = ContextSessionLocal()
+        try:
+            return session.bind
+        finally:
+            await session.close()
+
+    assert run_async(bind()) is _get_celery_engine()
+    assert asyncio.run(bind()) is web_engine

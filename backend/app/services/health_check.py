@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 TZ = ZoneInfo("America/Mexico_City")
 PROBE_TIMEOUT_S = 25.0
+RETRY_WAIT_S = 5  # antes de volver a preguntarle a una IA que no contestó
 MIN_AI_WORKING = 2  # caso 7: con menos, el bot está a una falla de quedarse sin IA
 SENT_KEY = "health:daily_sent:{}"
 
@@ -84,7 +85,15 @@ async def _probe(fn) -> Exception | None:
 
 async def check_ai(report: Report) -> None:
     probes = _ai_probes()
-    results = await asyncio.gather(*(_probe(fn) for _, fn in probes))
+    results = list(await asyncio.gather(*(_probe(fn) for _, fn in probes)))
+    # Una falla de red pasajera no es aviso: se pregunta otra vez (Gemini
+    # "no contestó" el 11 y el 20-dic y al día siguiente sí). Llave mala, no.
+    retry = [i for i, e in enumerate(results) if e is not None and not _is_auth_error(e)]
+    if retry:
+        await asyncio.sleep(RETRY_WAIT_S)
+        again = await asyncio.gather(*(_probe(probes[i][1]) for i in retry))
+        for i, error in zip(retry, again, strict=True):
+            results[i] = error
     report.ai_total = len(probes)
     for (name, _), error in zip(probes, results, strict=True):
         if error is None:

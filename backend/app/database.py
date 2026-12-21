@@ -1,4 +1,5 @@
 import threading
+from contextvars import ContextVar
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -63,6 +64,22 @@ def _get_celery_engine():
 def CeleryAsyncSessionLocal(**kwargs) -> AsyncSession:
     """Sesión para tareas de Celery, con el motor del hilo actual."""
     return AsyncSession(bind=_get_celery_engine(), expire_on_commit=False, **kwargs)
+
+
+_in_celery_task: ContextVar[bool] = ContextVar("in_celery_task", default=False)
+
+
+def mark_celery_task() -> None:
+    """run_async lo llama al empezar cada tarea de Celery."""
+    _in_celery_task.set(True)
+
+
+def ContextSessionLocal() -> AsyncSession:
+    """Sesión propia para código que corre en la web Y en el worker: en una
+    tarea de Celery, el motor del hilo (sin grupo); en la web, el grupo de
+    conexiones. Con el grupo de la web dentro del worker, una conexión de un
+    asyncio.run anterior tronaba al cerrarse ("Event loop is closed", 19-dic)."""
+    return CeleryAsyncSessionLocal() if _in_celery_task.get() else AsyncSessionLocal()
 
 
 class Base(DeclarativeBase):

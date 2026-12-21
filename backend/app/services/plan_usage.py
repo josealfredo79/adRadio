@@ -73,7 +73,7 @@ async def register_bot_conversation(advertiser_id: uuid.UUID, conversation_key: 
     aunque el que llama no haga commit (ej. el chat web), y dos mensajes
     simultáneos no se pisan. Ante cualquier error, deja pasar con el modelo
     normal — la cuota nunca debe tumbar al bot."""
-    from app.database import AsyncSessionLocal
+    from app.database import ContextSessionLocal
     from app.models.user import User
 
     try:
@@ -82,7 +82,7 @@ async def register_bot_conversation(advertiser_id: uuid.UUID, conversation_key: 
             is_new = bool(await redis.set(
                 f"{DEDUPE_PREFIX}{advertiser_id}:{conversation_key}", "1", ex=CONV_WINDOW_SECONDS, nx=True,
             ))
-        async with AsyncSessionLocal() as db:
+        async with ContextSessionLocal() as db:
             # FOR NO KEY UPDATE, no FOR UPDATE: el que llama suele tener sin
             # commit un INSERT con FK a users (la conversación nueva del chat
             # web), que deja KEY SHARE en esta fila. FOR UPDATE choca con él y

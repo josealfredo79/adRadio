@@ -26,6 +26,9 @@ _PERMANENT_ERRORS = {"131026"}
 def run_async(coro):
     """Helper to run async code in sync Celery task."""
     async def _wrapped():
+        from app.database import mark_celery_task
+
+        mark_celery_task()
         try:
             return await coro
         finally:

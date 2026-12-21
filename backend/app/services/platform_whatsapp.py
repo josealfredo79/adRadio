@@ -43,11 +43,11 @@ async def platform_token() -> str | None:
     token, expires = _token_cache
     if token and time.monotonic() < expires:
         return token
-    from app.database import AsyncSessionLocal
+    from app.database import ContextSessionLocal
     from app.models.user import User
 
     try:
-        async with AsyncSessionLocal() as db:
+        async with ContextSessionLocal() as db:
             owner = (await db.execute(
                 select(User).where(User.meta_phone_number_id == settings.IARADIO_WA_PHONE_NUMBER_ID).limit(1)
             )).scalar_one_or_none()
