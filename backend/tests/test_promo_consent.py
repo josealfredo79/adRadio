@@ -507,7 +507,9 @@ async def test_promo_tope_diario_y_error_meta(monkeypatch):
             marked = (await db.execute(select(func.count()).select_from(User).where(
                 User.id.in_(p.owner_ids), User.last_promo_at.is_not(None)))).scalar_one()
             marked += (await db.execute(select(func.count()).select_from(Contact).where(
-                Contact.advertiser_id == p.account.id, Contact.last_promo_at > NOON_MX - timedelta(days=1)))).scalar_one()
+                Contact.advertiser_id == p.account.id, Contact.last_promo_at > NOON_MX - timedelta(days=1),
+                # lead_recent trae una fecha del reloj real: desde el 18-dic caía en la ventana.
+                Contact.phone != f"+{p.n['lead_recent']}"))).scalar_one()
         assert marked == 2
 
 

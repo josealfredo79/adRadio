@@ -633,7 +633,12 @@ class TestCartelDeOferta:
     foto y precio normal del catálogo, logo, contacto y la fecha concreta."""
 
     @pytest.mark.asyncio
-    async def test_precio_de_antes_y_foto_salen_del_catalogo(self, ai):
+    async def test_precio_de_antes_y_foto_salen_del_catalogo(self, ai, monkeypatch):
+        # Reloj fijo (miércoles 22:30): con el reloj real fallaba el sábado de
+        # noche, porque "mañana" (domingo) ya pasó cuando sale el lunes.
+        real_send_day = cb._send_day
+        wednesday_night = datetime(2026, 11, 11, 22, 30, tzinfo=timezone(timedelta(hours=-6)))
+        monkeypatch.setattr(cb, "_send_day", lambda now_local=None: real_send_day(wednesday_night))
         user_id, _ = await _owner(photo=True)  # Mica templada $80 con foto
         ai["offer"].return_value = OfferCopy(product="Mica templada", price="$60", when="Solo mañana")
         try:
