@@ -7,7 +7,7 @@ import uuid
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from starlette.responses import Response
 
 from app.api.v1.auth import register
@@ -511,6 +511,87 @@ async def test_promo_tope_diario_y_error_meta(monkeypatch):
                 # lead_recent trae una fecha del reloj real: desde el 18-dic caía en la ventana.
                 Contact.phone != f"+{p.n['lead_recent']}"))).scalar_one()
         assert marked == 2
+
+
+@pytest.mark.asyncio
+async def test_promo_fundador_se_frena_sin_lugares(monkeypatch):
+    """Una promoción que ofrece el precio Fundador no empieza sin lugares, y si
+    se acaban mientras sale, se detiene sola: no se promete un precio que ya
+    no existe (Profeco). Las demás promociones no dependen de los lugares."""
+    async with _Promos(monkeypatch) as p:
+        monkeypatch.setattr("app.services.meta_templates.list_templates", AsyncMock(return_value=(
+            [_tpl("promo_diciembre"), _tpl("novedades_fundadores", body="Precio Fundador: $299 (normal $449)")],
+            None)))
+        slots = AsyncMock(return_value=0)
+        monkeypatch.setattr(ip, "founder_slots_left", slots)
+        async with AsyncSessionLocal() as db:
+            with pytest.raises(ip.PromoError, match="lugares de Fundador"):
+                await ip.start(db, p.redis, "novedades_fundadores", "es_MX")
+            assert (await ip.start(db, p.redis, "promo_diciembre", "es_MX"))["founder"] is False
+            assert (await ip.run(db, p.redis, now=NOON_MX))["sent"] == 2  # sin lugares, la otra sale igual
+            await p.redis.delete(ip.ACTIVE_KEY)
+
+            slots.return_value = 3
+            assert (await ip.start(db, p.redis, "novedades_fundadores", "es_MX"))["founder"] is True
+            slots.return_value = 0  # alguien pagó el último lugar antes de que saliera
+            calls = p.send.await_count
+            stopped = await ip.run(db, p.redis, now=NOON_MX + timedelta(days=8))
+            assert stopped == {"status": "stopped", "sent": 0, "reason": "founder_full"}
+            assert p.send.await_count == calls
+            assert await p.redis.get(ip.ACTIVE_KEY) is None
+            assert (await ip.summary(db, p.redis))["last_error"]["reason"] == "founder_full"
+
+
+@pytest.mark.asyncio
+async def test_promo_fundador_se_frena_a_media_tanda(monkeypatch):
+    """Si alguien toma el último lugar mientras sale la tanda, a los que faltan
+    ya no se les manda (ni se les marca: no pierden su turno)."""
+    async with _Promos(monkeypatch) as p:
+        monkeypatch.setattr("app.services.meta_templates.list_templates", AsyncMock(return_value=(
+            [_tpl("novedades_fundadores", body="Precio Fundador: $299 (normal $449)")], None)))
+        left = iter([1, 1, 1, 0])  # start, inicio de tanda, 1er mensaje, 2º mensaje
+        monkeypatch.setattr(ip, "founder_slots_left", AsyncMock(side_effect=lambda db: next(left)))
+        async with AsyncSessionLocal() as db:
+            await ip.start(db, p.redis, "novedades_fundadores", "es_MX")
+            result = await ip.run(db, p.redis, now=NOON_MX)
+        assert result == {"status": "stopped", "sent": 1, "reason": "founder_full"}
+        assert p.send.await_count == 1
+        async with AsyncSessionLocal() as db:
+            marked = (await db.execute(select(func.count()).select_from(Contact).where(
+                Contact.advertiser_id == p.account.id, Contact.last_promo_at == NOON_MX))).scalar_one()
+            marked += (await db.execute(select(func.count()).select_from(User).where(
+                User.id.in_(p.owner_ids), User.last_promo_at == NOON_MX))).scalar_one()
+        assert marked == 1
+
+
+@pytest.mark.asyncio
+async def test_promo_fundador_activa_sin_marca_se_reconoce_por_nombre(monkeypatch):
+    async with _Promos(monkeypatch) as p:
+        monkeypatch.setattr(ip, "founder_slots_left", AsyncMock(return_value=0))
+        await p.redis.set(ip.ACTIVE_KEY, json.dumps({"name": "novedades_fundadores", "language": "es_MX",
+                                                     "started_at": NOON_MX.isoformat()}))
+        async with AsyncSessionLocal() as db:
+            assert (await ip.run(db, p.redis, now=NOON_MX))["reason"] == "founder_full"
+        p.send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_lugares_fundador_se_leen_frescos():
+    from app.models.founder_program import FounderProgram
+
+    async with AsyncSessionLocal() as db:
+        before = await ip.founder_slots_left(db)
+        program = (await db.execute(select(FounderProgram).limit(1))).scalar_one()
+        total = program.slots_total
+        async with AsyncSessionLocal() as other:
+            await other.execute(update(FounderProgram).values(slots_total=FounderProgram.slots_used))
+            await other.commit()
+        try:
+            assert before > 0 and await ip.founder_slots_left(db) == 0
+        finally:
+            async with AsyncSessionLocal() as other:
+                await other.execute(update(FounderProgram).values(slots_total=total))
+                await other.commit()
 
 
 @pytest.mark.asyncio

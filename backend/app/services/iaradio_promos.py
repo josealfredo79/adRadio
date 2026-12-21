@@ -161,6 +161,20 @@ async def summary(db: AsyncSession, redis) -> dict:
     }
 
 
+def is_founder_promo(body: str | None) -> bool:
+    """La plantilla ofrece el precio Fundador (solo vale mientras haya lugares)."""
+    return "fundador" in (body or "").lower()
+
+
+async def founder_slots_left(db: AsyncSession) -> int:
+    from app.models.founder_program import FounderProgram
+
+    # Solo columnas, no el objeto: con expire_on_commit=False la sesión
+    # devolvería el objeto guardado con los números viejos.
+    row = (await db.execute(select(FounderProgram.slots_total, FounderProgram.slots_used).limit(1))).first()
+    return max(row.slots_total - row.slots_used, 0) if row else 0
+
+
 async def approved_templates(db: AsyncSession) -> list[dict]:
     """Plantillas de Marketing aprobadas en el central y sin variables (se mandan
     tal cual: una con {{1}} sin llenar la rechaza Meta y pararía el envío)."""
@@ -189,9 +203,13 @@ async def start(db: AsyncSession, redis, name: str, language: str, audience: str
         raise PromoError("¿A quién le mando? Elige todos o solo quienes todavía no pagan.")
     if await _get_json(redis, ACTIVE_KEY):
         raise PromoError("Ya hay una promoción saliendo. Espera a que termine.")
-    if not any(t["name"] == name and t["language"] == language for t in await approved_templates(db)):
+    template = next((t for t in await approved_templates(db) if t["name"] == name and t["language"] == language), None)
+    if template is None:
         raise PromoError("Esa plantilla no está aprobada como Marketing en Meta (o lleva variables).")
-    active = {"name": name, "language": language, "audience": audience,
+    founder = is_founder_promo(template["body"])
+    if founder and await founder_slots_left(db) <= 0:
+        raise PromoError("Ya no quedan lugares de Fundador: esa promoción ofrecería un precio que ya no existe.")
+    active = {"name": name, "language": language, "audience": audience, "founder": founder,
               "started_at": datetime.now(timezone.utc).isoformat()}
     await redis.set(ACTIVE_KEY, json.dumps(active))
     await redis.delete(ERROR_KEY)
@@ -227,6 +245,10 @@ async def _send_batch(db: AsyncSession, redis, active: dict, now: datetime) -> d
     room = settings.IARADIO_PROMO_DAILY_CAP - await _sent_today(redis, now)
     if room <= 0:
         return {"status": "cap_reached", "sent": 0}
+    # Una promo activada antes de que existiera la marca "founder" se reconoce por el nombre.
+    founder = active.get("founder", is_founder_promo(active.get("name")))
+    if founder and await founder_slots_left(db) <= 0:
+        return await _stop_founder_full(redis, active, now, 0)
     account = await central_account(db)
     account_id = account.id if account else None
     started = _parse_dt(active.get("started_at"))
@@ -258,6 +280,10 @@ async def _send_batch(db: AsyncSession, redis, active: dict, now: datetime) -> d
             await db.commit()
             continue
         seen.add(phone)
+        # Antes de cada mensaje, no solo al empezar la tanda: alguien puede
+        # tomar el último lugar mientras sale (la tanda es de hasta 100).
+        if founder and await founder_slots_left(db) <= 0:
+            return await _stop_founder_full(redis, active, now, sent)
         # Primero se marca y se guarda, de un jalón y solo si nadie más lo marcó
         # (otra tanda, un reintento): así nunca se le manda dos veces (sin cobro doble).
         model = type(person)
@@ -299,6 +325,16 @@ async def _send_batch(db: AsyncSession, redis, active: dict, now: datetime) -> d
             await db.commit()
         logger.warning("[PROMO] no se pudo a ...%s: %s (%s)", phone[-4:], error, code)
     return {"status": "sending", "sent": sent}
+
+
+async def _stop_founder_full(redis, active: dict, now: datetime, sent: int) -> dict:
+    """Se llenaron los lugares: seguir ofreciendo el precio Fundador sería
+    prometer algo que ya no existe (Profeco). A nadie se le marcó ni cobró."""
+    await redis.set(ERROR_KEY, json.dumps({"code": None, "reason": "founder_full",
+                                           "error": "Se acabaron los lugares de Fundador", "at": now.isoformat()}))
+    await redis.delete(ACTIVE_KEY)
+    logger.info("[PROMO] promoción %s detenida: sin lugares de Fundador (%d enviados)", active["name"], sent)
+    return {"status": "stopped", "sent": sent, "reason": "founder_full"}
 
 
 async def _sent_today(redis, now: datetime | None = None) -> int:

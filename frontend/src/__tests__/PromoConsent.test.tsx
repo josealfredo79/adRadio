@@ -105,4 +105,12 @@ describe('Permiso para promociones (web)', () => {
     expect(await screen.findByText(/se detuvo/)).toBeDefined()
     expect(screen.getByText(/132015/)).toBeDefined()
   })
+
+  it('a send stopped because the Founder spots ran out says so, not "Meta said"', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ data: { ...SUMMARY, last_error: {
+      code: null, error: 'Se acabaron los lugares de Fundador', at: '', reason: 'founder_full' } } })
+    wrap(<IaRadioPromosCard />)
+    expect(await screen.findByText(/se acabaron los lugares de Fundador/)).toBeDefined()
+    expect(screen.queryByText(/Meta dijo/)).toBeNull()
+  })
 })

@@ -17,7 +17,7 @@ type Summary = {
   daily_cap: number
   sent_today: number
   active: { name: string; started_at?: string; audience?: Audience } | null
-  last_error: { code: number | null; error: string | null; at: string } | null
+  last_error: { code: number | null; error: string | null; at: string; reason?: string } | null
   templates: Template[]
 }
 
@@ -74,8 +74,14 @@ export default function IaRadioPromosCard() {
 
       {data.last_error && (
         <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
-          El último envío se detuvo: Meta dijo «{data.last_error.error ?? 'sin respuesta'}»
-          {data.last_error.code ? ` (código ${data.last_error.code})` : ''}. Revisa la plantilla en Meta antes de mandar otra.
+          {data.last_error.reason === 'founder_full' ? (
+            'El último envío se detuvo solo: se acabaron los lugares de Fundador.'
+          ) : (
+            <>
+              El último envío se detuvo: Meta dijo «{data.last_error.error ?? 'sin respuesta'}»
+              {data.last_error.code ? ` (código ${data.last_error.code})` : ''}. Revisa la plantilla en Meta antes de mandar otra.
+            </>
+          )}
         </p>
       )}
 
