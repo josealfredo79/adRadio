@@ -262,6 +262,109 @@ class TestFounderProgram:
             await _restore_founder_slots(original)
             await _cleanup([user_id])
 
+    async def _slots_used(self):
+        async with AsyncSessionLocal() as db:
+            return (await db.execute(select(FounderProgram.slots_used).limit(1))).scalar_one()
+
+    async def _checkout_failing(self, user_id, *errors):
+        import stripe as stripe_lib
+
+        async with AsyncSessionLocal() as db:
+            user = await db.get(User, user_id)
+            with patch("app.api.v1.payments._resolve_stripe_customer", new=AsyncMock(return_value="cus_fake")), \
+                 patch("app.api.v1.payments.stripe_lib.checkout.Session.create",
+                       side_effect=[stripe_lib.error.InvalidRequestError(e, None) if e.startswith("No such")
+                                    else stripe_lib.error.APIConnectionError(e) for e in errors]), \
+                 patch("app.api.v1.payments.settings") as mock_settings, \
+                 patch("app.api.v1.payments.store_idempotency_response", new=AsyncMock()):
+                mock_settings.STRIPE_SECRET_KEY = "sk_test_fake"
+                mock_settings.FRONTEND_URL = "https://iaradio.online"
+                with pytest.raises(HTTPException) as exc:
+                    await create_checkout_session(
+                        request=_fake_request(), body=CheckoutSessionBody(plan="starter", founder=True),
+                        current_user=user, db=db, _=None, redis=None,
+                    )
+        return exc.value.status_code
+
+    @pytest.mark.asyncio
+    async def test_checkout_that_fails_gives_the_founder_slot_back(self):
+        """Si Stripe no abre la página de pago, el lugar apartado regresa
+        (antes se perdía para siempre). Con el reintento "No such customer"
+        también regresa una sola vez, no dos."""
+        user_id = await _seed_user()
+        original = await _set_founder_slots(total=5, used=2)
+        try:
+            assert await self._checkout_failing(user_id, "Stripe caído") == 502
+            assert await self._slots_used() == 2
+            assert await self._checkout_failing(user_id, "No such customer: cus_fake", "Stripe caído") == 502
+            assert await self._slots_used() == 2
+        finally:
+            await _restore_founder_slots(original)
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_failure_after_stripe_created_the_page_keeps_the_slot(self):
+        """Si la página ya existe en Stripe y luego falla algo (Redis), el lugar
+        NO regresa aquí: lo regresa el aviso de "caducó". Si no, contaría doble."""
+        user_id = await _seed_user()
+        original = await _set_founder_slots(total=5, used=2)
+        try:
+            async with AsyncSessionLocal() as db:
+                user = await db.get(User, user_id)
+                with patch("app.api.v1.payments._resolve_stripe_customer", new=AsyncMock(return_value="cus_fake")), \
+                     patch("app.api.v1.payments.stripe_lib.checkout.Session.create",
+                           return_value=MagicMock(url="https://checkout.stripe.com/fake")), \
+                     patch("app.api.v1.payments.settings") as mock_settings, \
+                     patch("app.api.v1.payments.store_idempotency_response",
+                           new=AsyncMock(side_effect=ConnectionError("redis"))):
+                    mock_settings.STRIPE_SECRET_KEY = "sk_test_fake"
+                    mock_settings.FRONTEND_URL = "https://iaradio.online"
+                    with pytest.raises(HTTPException):
+                        await create_checkout_session(
+                            request=_fake_request(), body=CheckoutSessionBody(plan="starter", founder=True),
+                            current_user=user, db=db, _=None, redis=None,
+                        )
+            assert await self._slots_used() == 3
+        finally:
+            await _restore_founder_slots(original)
+            await _cleanup([user_id])
+
+    @pytest.mark.asyncio
+    async def test_expired_founder_checkout_gives_the_slot_back_once(self):
+        """La página de pago de Fundador caducó sin pagarse: el lugar regresa,
+        una sola vez aunque Stripe repita el aviso. Una página normal no toca
+        los lugares, y sin Redis no se regresa (mejor perder uno que vender de más)."""
+        from app.api.v1.webhooks_pkg.stripe import stripe_webhook
+        from tests.test_customer_account import MemRedis
+
+        def event(session_id, founder):
+            return {"id": f"evt_{session_id}", "type": "checkout.session.expired", "data": {"object": {
+                "id": session_id, "object": "checkout.session", "customer": "cus_x",
+                "metadata": {"plan": "starter", "founder": founder}}}}
+
+        async def deliver(evt, redis):
+            async with AsyncSessionLocal() as db:
+                with patch("app.api.v1.webhooks_pkg.stripe.settings") as mock_settings, \
+                     patch("stripe.Webhook.construct_event", return_value=evt):
+                    mock_settings.STRIPE_WEBHOOK_SECRET = "whsec_test"
+                    return await stripe_webhook(_fake_request(), db, redis)
+
+        original = await _set_founder_slots(total=5, used=3)
+        redis = MemRedis()
+        try:
+            assert await deliver(event("cs_1", "true"), redis) == {"received": True}
+            assert await self._slots_used() == 2
+            await deliver(event("cs_1", "true"), redis)  # Stripe lo repite
+            assert await self._slots_used() == 2
+            await deliver(event("cs_2", "false"), redis)
+            await deliver(event("cs_3", "true"), None)
+            assert await self._slots_used() == 2
+            await _set_founder_slots(total=5, used=0)
+            await deliver(event("cs_4", "true"), redis)
+            assert await self._slots_used() == 0  # nunca baja de cero
+        finally:
+            await _restore_founder_slots(original)
+
     @pytest.mark.asyncio
     async def test_webhook_checkout_completed_sets_is_founder(self):
         from app.api.v1.webhooks_pkg.stripe import stripe_webhook

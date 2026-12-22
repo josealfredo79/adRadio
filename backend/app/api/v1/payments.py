@@ -82,6 +82,29 @@ async def _claim_founder_slot(db: AsyncSession) -> bool:
     return claimed
 
 
+async def release_founder_slot(db: AsyncSession) -> bool:
+    """Regresa un lugar apartado que no se pagó (la página de pago caducó o
+    no se pudo abrir). Nunca baja de cero."""
+    result = await db.execute(
+        update(FounderProgram)
+        .where(FounderProgram.slots_used > 0)
+        .values(slots_used=FounderProgram.slots_used - 1)
+        .returning(FounderProgram.slots_used)
+    )
+    released = result.first() is not None
+    await db.commit()
+    return released
+
+
+async def _give_back_slot(db: AsyncSession) -> None:
+    try:
+        await db.rollback()
+        await release_founder_slot(db)
+        logger.info("[FOUNDER] lugar regresado: no se pudo abrir la página de pago")
+    except Exception:
+        logger.exception("[FOUNDER] no se pudo regresar el lugar apartado")
+
+
 @router.post("/checkout/create-session")
 async def create_checkout_session(
     request: Request,
@@ -106,6 +129,9 @@ async def _create_checkout(
     *,
     founder_slot_claimed: bool,
 ) -> dict:
+    # Este pedido tiene un lugar de Fundador apartado: si no llega a abrirse la
+    # página de pago, se regresa (si no, el lugar se perdía para siempre).
+    holds_slot = founder_slot_claimed
     try:
         plan_key = body.plan
         if plan_key not in PLANS or not PLANS[plan_key].get("sellable"):
@@ -150,6 +176,7 @@ async def _create_checkout(
             # (ver except InvalidRequestError abajo) — ya se reclamó en el intento original.
             if not founder_slot_claimed and not await _claim_founder_slot(db):
                 raise HTTPException(status_code=409, detail="Ya no quedan lugares del programa Fundadores")
+            holds_slot = True
             price_mxn = FOUNDER_PRICES[plan_key]["price_mxn"]
         elif body.billing_cycle == "annual":
             interval = "year"
@@ -184,6 +211,10 @@ async def _create_checkout(
             },
         )
 
+        # La página ya existe en Stripe: si no se paga, su aviso de "caducó"
+        # regresa el lugar. Regresarlo aquí también (si algo falla después)
+        # lo contaría dos veces y se venderían más lugares de los anunciados.
+        holds_slot = False
         logger.info("Checkout session created for user %s, plan %s", current_user.id, plan_key)
         capture_event("checkout_created", user_id=current_user.id, properties={"plan": plan_key, "founder": body.founder, "billing_cycle": body.billing_cycle})
         out = {"checkout_url": session.url}
@@ -191,25 +222,36 @@ async def _create_checkout(
         return out
 
     except HTTPException:
+        if holds_slot:
+            await _give_back_slot(db)
         raise
     except stripe_lib.error.InvalidRequestError as e:
         if "No such customer" in str(e):
             current_user.stripe_customer_id = None
             await db.commit()
+            # El reintento se queda con el lugar (y lo regresa él si falla).
             return await _create_checkout(
                 request, body, current_user, db, redis,
-                founder_slot_claimed=body.founder,
+                founder_slot_claimed=holds_slot,
             )
         logger.exception("Stripe InvalidRequestError")
+        if holds_slot:
+            await _give_back_slot(db)
         raise HTTPException(status_code=502, detail="Error de comunicación con Stripe")
     except stripe_lib.error.AuthenticationError:
         logger.exception("Stripe AuthenticationError — revisa STRIPE_SECRET_KEY")
+        if holds_slot:
+            await _give_back_slot(db)
         raise HTTPException(status_code=502, detail="Error de autenticación con Stripe")
     except stripe_lib.error.StripeError:
         logger.exception("Stripe error inesperado")
+        if holds_slot:
+            await _give_back_slot(db)
         raise HTTPException(status_code=502, detail="Error al procesar el pago. Stripe puede no estar activado para cobros en vivo.")
     except Exception as e:
         logger.exception("Error inesperado en create_checkout_session (tipo=%s)", type(e).__name__)
+        if holds_slot:
+            await _give_back_slot(db)
         raise HTTPException(status_code=500, detail=f"Error interno al crear sesión de pago: {type(e).__name__}")
 
 

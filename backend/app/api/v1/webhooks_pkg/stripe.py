@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.payments import PLAN_MESSAGES, PLANS
 from app.config import settings
 from app.core.rate_limiter import limiter
+from app.core.redis import get_redis_optional
 from app.database import get_db
 from app.models.transaction import Transaction
 from app.models.user import User
@@ -99,6 +100,7 @@ async def _apply_addon(
 async def stripe_webhook(
     request: Request,
     db: AsyncSession = Depends(get_db),
+    redis=None,
 ) -> dict[str, bool]:
     """Handle Stripe webhook events."""
     import stripe as stripe_lib  # type: ignore
@@ -351,6 +353,21 @@ async def stripe_webhook(
         await db.commit()
         logger.info("[WEBHOOK] Subscription deleted for user %s", user.id)
 
+    elif event_type == "checkout.session.expired":
+        # La página de pago caducó (30 min) sin pagarse: el lugar de Fundador
+        # que se apartó al abrirla regresa. Una vez por página aunque Stripe
+        # repita el aviso; sin Redis no se regresa (mejor perder un lugar que
+        # vender más de los anunciados).
+        if (data.get("metadata") or {}).get("founder") == "true":
+            session_id = data.get("id")
+            if redis is None or not session_id:
+                logger.warning("[FOUNDER] página %s caducó pero sin Redis no se regresa el lugar", session_id)
+            elif await redis.set(f"founder_release:{session_id}", "1", nx=True, ex=90 * 24 * 3600):
+                from app.api.v1.payments import release_founder_slot
+
+                await release_founder_slot(db)
+                logger.info("[FOUNDER] lugar regresado: la página de pago %s caducó sin pagar", session_id)
+
     elif event_type in ("charge.refunded", "charge.dispute.created"):
 
         payment_intent = data.get("payment_intent")
@@ -374,6 +391,7 @@ async def stripe_webhook(
 async def stripe_webhook_route(
     request: Request,
     db: AsyncSession = Depends(get_db),
+    redis=Depends(get_redis_optional),
 ) -> dict[str, bool]:
     """Rate-limited wrapper for stripe_webhook."""
-    return await stripe_webhook(request, db)
+    return await stripe_webhook(request, db, redis)
